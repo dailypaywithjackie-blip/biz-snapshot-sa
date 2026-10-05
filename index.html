@@ -1711,7 +1711,7 @@ function downloadBlob(blob,name){
 }
 function b64uEncode(bytes){let s='';for(let b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function b64uDecode(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';let bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
-function getDeviceId(){let id=localStorage.getItem('bizSnapshotDeviceId');if(!id){id=uid().replace(/-/g,'').toUpperCase();localStorage.setItem('bizSnapshotDeviceId',id)}return id}
+function getDeviceId(){let id=localStorage.getItem('bizSnapshotDeviceId');if(!id){id=uid().replace(/-/g,'').toUpperCase();localStorage.setItem('bizSnapshotDeviceId',id)}return id}  
 async function verifyLicense(token){try{let [p,s]=token.trim().split('.');if(!p||!s)return false;let payload=JSON.parse(new TextDecoder().decode(b64uDecode(p)));if(payload.product!=='Biz Snapshot SA'||payload.device!==getDeviceId())return false;let key=await crypto.subtle.importKey('jwk',PUBLIC_JWK,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,b64uDecode(s),new TextEncoder().encode(p))}catch(e){return false}}
 async function gate(){
   const deviceId=getDeviceId();
