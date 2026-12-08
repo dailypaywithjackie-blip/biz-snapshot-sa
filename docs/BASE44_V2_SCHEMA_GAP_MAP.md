@@ -219,3 +219,10 @@ Implementation decisions required before replacing Base44 AuthContext:
 9. Keep an explicit handling path for device-limit errors and support contact. OTP request responses are intentionally generic to avoid disclosing whether an email has an active entitlement.
 
 Status: this is a contract/implementation plan. The Base44 React project is still not present in the GitHub repository; current repo branches contain the standalone HTML app. Do not treat this document as a completed React login implementation.
+
+## Shared authentication layout — src/components/auth/AuthLayout.jsx
+
+- The existing full-screen auth card uses the active app theme tokens, language toggle, Biz Snapshot wordmark, configurable icon/title/subtitle, a centered max-width card and optional footer.
+- This layout is independent of Base44 authentication and can be retained for the passwordless email OTP screen. Keep responsive spacing, theme readability and the language toggle.
+- The OTP screen can reuse AuthLayout for both steps: request email code, then verify six digits. The login-specific form, request/resend/verify logic belongs in the page/OTP component, not in the layout.
+- This completes the visual shell review for the existing login page; it does not mean the React project has been copied into GitHub or that an OTP UI has been implemented.
