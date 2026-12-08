@@ -1,0 +1,51 @@
+# Biz Snapshot SA — Base44 to V2 schema comparison
+
+Status: first-pass mapping based on the Base44 entity definitions and React screens supplied in the conversation, compared with V2_DATABASE_SCHEMA_CLEAN.sql and the V2 development ZIP. This is a design/migration map, not a claim that data has been migrated or deployed.
+
+## Confirmed Base44 entities
+
+| Base44 entity | V2 destination | Coverage / action |
+|---|---|---|
+| Business | businesses | Add notes and sars_base. Map year_end_month to financial_year_start_month using (year_end_month % 12) + 1. Convert sars_percent and tithe_percent from whole percentages to decimal rates. |
+| Account | bank_accounts | Add account_type and notes. Convert opening_balance to cents. |
+| Transaction | transactions, transaction_splits, receipt_files | Add transaction currency, temporary receipt_uri, and legacy split_group. Map direction to type, expense_type to classification, import_key to source_fingerprint. Preserve split rows and totals. |
+| Invoice | customer_invoices | Add item JSON, VAT percentage, payment methods JSON, customer-name snapshot, currency snapshot, imported amount-paid snapshot, and exact Base44 status. Map partially_paid to V2 part_paid for operational status while preserving source status. |
+| Payment | customer_invoice_payments + related transactions | Add bank_account_id, note, and currency snapshot. Payment creation, ledger row, invoice paid total/status and income transaction need one atomic Worker operation. |
+| Customer | customers | Main fields already exist. Preserve notes, contact details and business scope. UI currently creates/deletes but has no edit flow. |
+| SetAside | reserve_payments | Add bank_account_id. Map purpose=tithe to reserve_type=giving and preserve date/note. |
+| TaxYear | tax_years (new table) | Entire entity is missing in current V2 schema. Store bracket JSON, rebates, thresholds, dates, source, updated date and active flag. Enforce one active row and admin-only writes in Worker. |
+
+## Confirmed V2 capabilities / gaps from the supplied project notes and schema
+
+- V2 data schema is Cloudflare D1 / SQLite (PRAGMA, integer cents), not a Supabase/Postgres schema. Keep the licensing database (biz-snapshot-licenses) separate from the new data database (biz-snapshot-data).
+- Existing V2 schema has accounts, transactions, splits, customers/invoices/payments, suppliers/bills, receipt metadata, reserve payments, settings, sessions and users.
+- The V2 design has supplier_bills and supplier-payment structures, but no matching Base44 Supplier/Bill entity definitions have yet been inspected; treat those as V2 additions until verified.
+- Current V2 HTML is local-first IndexedDB and does not yet provide cloud sync, full Base44 invoice/customer workflows, durable receipt cloud storage, internal transfers as first-class records, or verified duplicate detection in the CSV import-save path.
+- Existing V2 SQL has a password-based app_users shape, while the agreed user experience is email + six-digit OTP. Do not switch authentication or migrate to password login without explicit decision. The Cloudflare Worker source is not in the supplied ZIP, so preserve its current /activate and /verify contract until inspected.
+
+## Cross-cutting corrections to make in the app layer
+
+1. Percentages: tax rates and VAT rates are percentages at the UI boundary (18%, 15%, etc.). For the reserve planner, persist decimal fractions only where the V2 schema expects them (0.27 = 27%). Never format a percentage as currency/cents.
+2. Currency: retain business currency and per-transaction currency. Invoice/payment currency should be snapshotted at creation so later business-currency changes do not reinterpret old documents. Never total different currencies together without an explicit exchange-rate conversion.
+3. Expense classification: preserve Base44 business|personal; retain the newer V2 split-level classifications without losing the original transaction-level classification.
+4. Invoices: preserve line items, VAT rate, customer-name snapshot, payment methods, exact source status and amount-paid snapshot. Make payment + invoice balance/status + matching income transaction atomic and reject overpayment.
+5. Receipts: preserve existing receipt_uri until each file has been copied and verified in object storage; do not discard the original reference prematurely.
+6. Set-aside: preserve selected bank account. A set-aside record is tracking only; it must not silently create a bank movement.
+7. Access control: Base44 RLS must be recreated in the Worker: owner-scoped records, license-active access, global active tax table read for users, admin-only tax table management. Never trust browser-supplied owner_id.
+8. Migration safety: create a V1 backup, use a staging D1 database, compare record counts and monetary totals, then test restore before production. Do not deploy this SQL directly to the licensing database.
+
+## Separate, confirmed UI-level defects / enhancements
+
+- TaxBracketTable.jsx currently rounds rates and passes them as cents; translate as a percent (18%, not 18c).
+- TaxBracketEditor.jsx should visibly suffix the rate input with %, while preserving the numeric value 18 in storage and calculations.
+- PaymentForm.jsx currently validates positive amounts but not amount <= outstanding.
+- Invoice payment creation currently writes currency: ZAR; it should use the invoice/business currency.
+- nextInvoiceNumber() currently uses invoices.length + 1, which can duplicate a number after deletion or concurrent creation; use a server-side sequence/unique-safe allocator.
+- addDaysISO() uses local date parsing and should be tested for timezone rollover in Africa/Johannesburg.
+- The reports and tithe calculations currently include all outgoing transactions; explicitly exclude personal expenses from business profit where appropriate.
+- Multi-business reports/dashboard must not add incompatible currency totals together without conversion.
+- Customer screen currently has create/delete only; provide edit and protect customers linked to outstanding invoices.
+
+## Remaining source confirmation
+
+The original entity definitions for Supplier/Bill (if present), receipt storage, and any additional entities shown in Base44 still need confirmation. The Base44 app source is not yet in GitHub; this branch currently contains the separate HTML V2 source only. Therefore no claim is made that React/Base44 code has been integrated.
