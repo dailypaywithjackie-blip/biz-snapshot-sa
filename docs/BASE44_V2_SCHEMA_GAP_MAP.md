@@ -58,3 +58,8 @@ The Base44 Code view screenshot also shows these entity files: Expense (inspecte
 Supplier/Bill entities were not visible in the captured Base44 entity list. The V2 suppliers/bills tables therefore appear to be additional V2 scope unless more Base44 source confirms otherwise.
 
 The Base44 app source is not yet in GitHub; this branch currently contains the separate HTML V2 source only. Therefore no claim is made that React/Base44 code has been integrated.
+## Schema migration smoke test
+
+- The additive compatibility SQL was executed successfully in a temporary in-memory SQLite database after applying V2_DATABASE_SCHEMA_CLEAN.sql.
+- This confirms the SQL statements are syntactically compatible with the current base schema and that the expected added columns / tax_years table can be created.
+- This is NOT a production D1 deployment, a live data migration, a Cloudflare Worker authorization test, or an application integration test. Do not run it against the licensing database. Back up and test against a staging D1 database first.
