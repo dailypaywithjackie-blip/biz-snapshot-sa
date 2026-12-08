@@ -226,3 +226,10 @@ Status: this is a contract/implementation plan. The Base44 React project is stil
 - This layout is independent of Base44 authentication and can be retained for the passwordless email OTP screen. Keep responsive spacing, theme readability and the language toggle.
 - The OTP screen can reuse AuthLayout for both steps: request email code, then verify six digits. The login-specific form, request/resend/verify logic belongs in the page/OTP component, not in the layout.
 - This completes the visual shell review for the existing login page; it does not mean the React project has been copied into GitHub or that an OTP UI has been implemented.
+
+## Cloudflare dashboard confirmation — 2026-12-08
+
+- The Cloudflare Workers & Pages dashboard screenshot confirms the existing OTP Worker is named `biz-snapshot-v2-auth` and its workers.dev hostname is `https://biz-snapshot-v2-auth.dailypaywithjackie.workers.dev`.
+- The same dashboard separately lists `biz-snapshot-license` at `https://biz-snapshot-license.dailypaywithjackie.workers.dev`; do not confuse this legacy/license-related Worker with the V2 passwordless OTP Worker.
+- The Base44 app dashboard screenshot confirms the current hosted app origin is `https://bizsnapshot.base44.app`.
+- The current OTP Worker source ALLOWED_ORIGIN is only `https://dailypaywithjackie-blip.github.io`. Therefore browser calls from the Base44 app origin will not pass CORS until the Worker is deliberately updated to allow the verified app origin (and the eventual production/custom domain if applicable). Do not change CORS or deploy without first confirming the intended final app origin(s).
