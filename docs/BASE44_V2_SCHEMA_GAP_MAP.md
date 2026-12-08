@@ -233,3 +233,37 @@ Status: this is a contract/implementation plan. The Base44 React project is stil
 - The same dashboard separately lists `biz-snapshot-license` at `https://biz-snapshot-license.dailypaywithjackie.workers.dev`; do not confuse this legacy/license-related Worker with the V2 passwordless OTP Worker.
 - The Base44 app dashboard screenshot confirms the current hosted app origin is `https://bizsnapshot.base44.app`.
 - The current OTP Worker source ALLOWED_ORIGIN is only `https://dailypaywithjackie-blip.github.io`. Therefore browser calls from the Base44 app origin will not pass CORS until the Worker is deliberately updated to allow the verified app origin (and the eventual production/custom domain if applicable). Do not change CORS or deploy without first confirming the intended final app origin(s).
+
+## Approved narrow CORS patch for current Base44 app origin
+
+The source inspection confirms `corsHeaders()` currently checks `origin === ALLOWED_ORIGIN` and returns one fixed origin. For the current Base44 development origin, the safe narrow allowlist patch is:
+
+```js
+const ALLOWED_ORIGINS = new Set([
+  "https://dailypaywithjackie-blip.github.io",
+  "https://bizsnapshot.base44.app",
+]);
+
+const DEFAULT_CORS_ORIGIN = "https://dailypaywithjackie-blip.github.io";
+
+function corsHeaders(request) {
+  const origin = request.headers.get("Origin");
+  const allowedOrigin = !origin
+    ? DEFAULT_CORS_ORIGIN
+    : ALLOWED_ORIGINS.has(origin)
+      ? origin
+      : null;
+
+  return {
+    ...(allowedOrigin ? { "Access-Control-Allow-Origin": allowedOrigin } : {}),
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  };
+}
+```
+
+This preserves the existing GitHub Pages origin, adds only the verified current Base44 origin, and omits `Access-Control-Allow-Origin` for any other browser origin. Requests without an Origin header retain the existing server-to-server/default behaviour. This CORS patch must be tested on a preview or after a rollback point before deployment. It is not authentication: OTP validation, active entitlement, session validation and owner-scoped financial API authorization must remain enforced server-side.
+
+Do not add an unconfirmed custom domain or wildcard origin. When the final React app is deployed on another verified origin, add that exact origin deliberately.
