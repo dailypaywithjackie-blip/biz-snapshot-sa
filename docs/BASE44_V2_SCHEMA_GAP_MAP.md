@@ -78,3 +78,11 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - `useInvoice` fetches one invoice by id; `useInvoicePayments` fetches by invoice_id, newest date first, capped at 100. Worker must verify invoice ownership and same-owner relation on every payment request, even when only an invoice id is supplied.
 - Payment and invoice reads must remain consistent with owner/business scope. Client-side business filters are not a security boundary; enforce ownership in the Cloudflare Worker.
 - Payment history can exceed 100 rows; V2 must paginate or aggregate safely and must not truncate totals or audit history.
+## Base44 API client and offline queue — src/api/base44Client.js
+
+- The original UI uses the Base44 SDK client created from app parameters (appId, token, functionsVersion, appBaseUrl).
+- Entity writes are wrapped by a Proxy. The actions create, update, delete, bulkCreate, deleteMany and updateMany are queued when `isOnline()` is false; other actions and all reads pass through to the SDK.
+- Offline creates return temporary IDs prefixed `queued-`; bulkCreate returns temporary record IDs; updates/deletes return optimistic queued markers. This is an optimistic UI contract that callers may depend on.
+- The source imports `enqueue` and `isOnline` from `@/lib/sync-queue`. That queue's durability, replay ordering, conflict handling, idempotency, and failure recovery have not yet been reviewed. Inspect `src/lib/sync-queue.js` (or its actual path) before porting or removing offline writes.
+- V2's Base44 replacement needs an API adapter with a compatible entity/action surface or a deliberate UI migration. It must preserve offline write queueing, retry and idempotency, temporary-ID reconciliation, and visible sync status. Do not report a queued write as server-committed until sync succeeds.
+- Offline deletes and updates must be replayed with owner/business authorization on the server. Queue replay must not bypass license checks or session expiry.
