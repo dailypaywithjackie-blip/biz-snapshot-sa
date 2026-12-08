@@ -288,3 +288,9 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - The HTTP panel returned 204 and included `Access-Control-Allow-Origin: https://bizsnapshot.base44.app`, `Access-Control-Allow-Methods: GET, POST, OPTIONS`, and `Access-Control-Allow-Headers: content-type, authorization`.
 - The preceding negative test using Origin `https://example.com` returned 204 but omitted `Access-Control-Allow-Origin`.
 - Together these screenshots confirm the edited Worker configuration allows the Base44 app origin and does not grant an arbitrary origin CORS access. This verifies CORS preflight only; it does not yet verify a real OTP request, email delivery, verification, /auth/me session response, licence enforcement, or React app integration.
+
+## OTP email delivery smoke test — user confirmed receipt
+
+- The user confirmed that the OTP email arrived after calling POST /auth/request-otp with the actual licensed purchase email address (not the example placeholder).
+- This verifies that the production OTP Worker can deliver the OTP email for this licensed account. It does not yet prove /auth/verify-otp, session creation, /auth/me, logout, device-limit handling, or integration with the React app.
+- Do not store or ask the user to share the six-digit OTP value in the repository or chat. Verify it directly in Cloudflare HTTP panel. Use a deliberate stable deviceId for the test; successful verification may register a device against the license and consume one of its device slots. Reuse that same deviceId in the eventual app on this browser/device to avoid a duplicate device registration.
