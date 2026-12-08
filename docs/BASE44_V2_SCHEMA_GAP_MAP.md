@@ -134,3 +134,11 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - V2 must replace the Base44 SDK calls with a session adapter for the existing Cloudflare OTP flow while preserving the context contract consumed by components (user, isAuthenticated, isLoadingAuth, authError, refresh, logout, navigateToLogin) or deliberately update every consumer.
 - Verify the Cloudflare Worker response shape includes trusted user id, role and license_active, and align handling for anonymous, unregistered, disabled-license, expired-session and temporary network errors. Do not cache a transient outage as signed out, and do not accept role/license flags from the browser.
 - The login gate and auth pages still need review (`src/components/auth/AuthGate.jsx`, login/OTP routes, and any auth return-to helper) before the replacement is implemented.
+## Authenticated route gate — src/components/auth/AuthGate.jsx
+
+- The TanStack Router pathless route `/_authed` uses `requireSignedIn` as its beforeLoad gate, protecting all child routes grouped under `src/routes/_authed/`.
+- The gate obtains the user from the shared QueryClient via `ensureQueryData(authQuery)`. Child loaders do not run until a signed-in user is available.
+- Anonymous visitors are redirected with a full document navigation to `/login`, carrying both `returnTo` and `from_url` for compatibility with the app's own login page and the Base44 hosted login.
+- A specific `user_not_registered` response shows a dedicated UserNotRegistered screen. Other auth failures use the default error boundary; retry can re-request the session.
+- The Cloudflare OTP adapter must preserve these routing guarantees: only verify OTP/session then populate the trusted authQuery result; keep anonymous vs unregistered vs expired/disabled licence vs temporary outage as distinct states; always enforce auth server-side in the Worker as well. Do not allow child loaders to run with no valid session.
+- Remaining auth review: inspect the login route/page, OTP components, and `authReturnTo.js` to map the complete sign-in and return navigation flow before replacing Base44 auth calls.
