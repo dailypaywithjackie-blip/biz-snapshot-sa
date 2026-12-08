@@ -48,4 +48,8 @@ Status: first-pass mapping based on the Base44 entity definitions and React scre
 
 ## Remaining source confirmation
 
-The original entity definitions for Supplier/Bill (if present), receipt storage, and any additional entities shown in Base44 still need confirmation. The Base44 app source is not yet in GitHub; this branch currently contains the separate HTML V2 source only. Therefore no claim is made that React/Base44 code has been integrated.
+The Base44 Code view screenshot also shows these entity files, which have not yet been inspected: Expense, Income, License, User, and WebhookLog. Check their definitions and search the React routes/hooks for actual references before deciding whether they are active records, legacy compatibility entities, or licensing/admin support.
+
+Supplier/Bill entities were not visible in the captured Base44 entity list. The V2 suppliers/bills tables therefore appear to be additional V2 scope unless more Base44 source confirms otherwise.
+
+The Base44 app source is not yet in GitHub; this branch currently contains the separate HTML V2 source only. Therefore no claim is made that React/Base44 code has been integrated.
