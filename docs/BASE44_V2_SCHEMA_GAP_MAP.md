@@ -147,3 +147,9 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - The `/login` route is client-only (`ssr: false`) and delegates all login UI and behaviour to `components/auth/LoginPage`.
 - This wrapper contains no authentication API calls, form validation, OTP logic, returnTo parsing, or error handling itself. Those behaviours must be inspected in `src/components/auth/LoginPage.jsx` and its child components before replacing the Base44 sign-in flow.
 - The OTP integration should keep the same /login route so AuthGate's redirect target remains stable; preserve returnTo/from_url handling through the login component and return navigation helper.
+## Login page findings — src/components/auth/LoginPage.jsx
+
+- The current Base44 login form asks for email AND password, uses `loginWithMfa(email, password)`, and may then show an MFA step via an authenticator app or SMS. It also offers Google sign-in and a forgot-password link.
+- This does not match the agreed Biz Snapshot V2 sign-in UX: email address + six-digit code delivered by email, with no password. The Base44 password/MFA/Google flows should be replaced by the existing Cloudflare email OTP flow, not layered on top of it.
+- Keep `safeReturnTo()` semantics: after a successful OTP verification, navigate back to the original in-app path safely. Preserve the support email and clear handling for unregistered email, disabled/no licence, expired OTP, rate limits and temporary Worker/email delivery outages.
+- The exact Base44 MFA and return-to helpers still need inspection: `src/lib/authMfa.js`, `src/lib/authReturnTo.js`, and the email OTP Worker request/response contract. Do not remove Base44 auth imports until the replacement contract and all consumers are mapped.
