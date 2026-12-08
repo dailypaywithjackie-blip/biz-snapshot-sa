@@ -112,3 +112,10 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - It does not import or call `flushQueue()`, so this hook alone is not the offline replay mechanism. The location that triggers queue flush (possibly SyncStatus.jsx, another hook, or app startup listener) still needs to be identified.
 - Subscription errors are swallowed and returned null; the UI may continue without realtime updates and no warning is surfaced here. V2 should expose subscription connection state/failures and reconnect behaviour.
 - For the Cloudflare/D1 V2 architecture, realtime invalidation needs a replacement transport or explicit polling/refetch strategy; do not assume Base44 subscribe is compatible with D1/Cloudflare.
+## Sync status UI findings — src/components/SyncStatus.jsx
+
+- The header status calls `useSyncStatus()` and receives only `online`, `pending`, and `syncing`.
+- It displays offline, offline-with-pending-count, syncing, or synced. It does not expose a failed/dead-letter state, last successful sync time, last error, retry action, or per-record recovery details.
+- When online, any pending item is shown as syncing even if replay is blocked by a permanent server response. This can mislead the user because the queue may remain pending without a clear explanation.
+- V2 should add explicit queued, syncing, synced, needs-attention/failed, auth-expired/license-blocked states; include a user-accessible retry/export/recovery surface and never silently clear pending writes.
+- The hook `src/hooks/useSyncStatus.js` still needs review to find the event listeners and any invocation of `flushQueue()`.
