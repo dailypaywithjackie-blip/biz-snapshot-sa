@@ -119,3 +119,10 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - When online, any pending item is shown as syncing even if replay is blocked by a permanent server response. This can mislead the user because the queue may remain pending without a clear explanation.
 - V2 should add explicit queued, syncing, synced, needs-attention/failed, auth-expired/license-blocked states; include a user-accessible retry/export/recovery surface and never silently clear pending writes.
 - The hook `src/hooks/useSyncStatus.js` still needs review to find the event listeners and any invocation of `flushQueue()`.
+## Queue flush lifecycle — src/hooks/useSyncStatus.js
+
+- The authenticated app mounts SyncStatus in AppLayout; SyncStatus uses `useSyncStatus()`. That hook calls `flushQueue(base44)` immediately on mount, when the browser fires `online`, and every 30 seconds while queueSize() > 0.
+- It listens to queue changes and browser online/offline events, and refreshes the visible state (online, pending count, flushing flag). After any successful replay it invalidates React Query caches.
+- The queue's `flushing` guard prevents overlapping flushQueue loops. The polling interval retries pending entries, but transient failures have no backoff and may be retried every 30 seconds indefinitely.
+- There is no explicit handling in this hook for auth/session expiry or license expiry before replay. Given the queue currently drops all 4xx operations, a 401/403 can permanently remove offline financial changes. Treat this as a priority data-integrity fix: retain blocked operations and surface an actionable status until the user re-authenticates or license support resolves access.
+- The lifecycle is now confirmed: startup + reconnect + 30-second pending-queue retry. Realtime subscriptions in useRealtimeSync are a separate cache-invalidation mechanism, not the queue flusher.
