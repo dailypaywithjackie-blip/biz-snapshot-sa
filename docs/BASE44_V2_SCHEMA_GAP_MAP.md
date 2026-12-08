@@ -71,3 +71,10 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - These hooks count all outgoing transactions. They do not filter `expense_type === 'personal'`; use a clear classification policy for dashboard business summaries, reports, SARS estimates and tithe-on-profit calculations. Preserve personal spending for account balance/cashflow views, but exclude it from business deductible expenses/profit where appropriate.
 - Account balance is opening_balance + income movements - outgoing movements. Keep opening balances and account currency/business currency aligned during migration; never double-count opening balances as transactions.
 - Data scope is business_id based; multi-business aggregation should first partition by currency and owner, and every query must remain owner-scoped server-side.
+## Invoice/customer query findings — src/hooks/useInvoices.js
+
+- `useCustomers` filters by business_id, sorts by name and caps results at 300. V2 should paginate or provide a server-side searchable customer list; do not silently omit customers above the cap.
+- `useInvoices` filters by business_id, sorts newest issue_date first and caps results at 300. V2 should paginate and compute open/outstanding totals accurately across all pages, not just the first 300.
+- `useInvoice` fetches one invoice by id; `useInvoicePayments` fetches by invoice_id, newest date first, capped at 100. Worker must verify invoice ownership and same-owner relation on every payment request, even when only an invoice id is supplied.
+- Payment and invoice reads must remain consistent with owner/business scope. Client-side business filters are not a security boundary; enforce ownership in the Cloudflare Worker.
+- Payment history can exceed 100 rows; V2 must paginate or aggregate safely and must not truncate totals or audit history.
