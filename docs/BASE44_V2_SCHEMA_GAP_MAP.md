@@ -15,6 +15,7 @@ Status: first-pass mapping based on the Base44 entity definitions and React scre
 | Expense | Not yet mapped | Legacy/simple entity with only amount, category and date. Search Base44 code for references before migrating; do not duplicate rows already represented by Transaction. |
 | Income | Not yet mapped | Legacy/simple entity with amount, source and date only. Search Base44 code for references before migrating; do not duplicate rows already represented by Transaction. |
 | License | Existing separate licensing store / Worker | Base44 entity contains email, active/disabled status, purchased_at and order_reference; admin-only CRUD. Compare with the existing Cloudflare licensing table and Worker contract. Do not merge license records into the financial D1 database or replace the OTP flow. |
+| User | Existing auth/session identity + app role | Base44 User adds role (admin|user) and backend-controlled license_active boolean. Derive role and license state server-side from trusted records; never accept these fields from client input. Preserve admin-only control of license_active. |
 | SetAside | reserve_payments | Add bank_account_id. Map purpose=tithe to reserve_type=giving and preserve date/note. |
 | TaxYear | tax_years (new table) | Entire entity is missing in current V2 schema. Store bracket JSON, rebates, thresholds, dates, source, updated date and active flag. Enforce one active row and admin-only writes in Worker. |
 
@@ -51,7 +52,7 @@ Status: first-pass mapping based on the Base44 entity definitions and React scre
 
 ## Remaining source confirmation
 
-The Base44 Code view screenshot also shows these entity files: Expense (inspected: amount, category, date only), Income (inspected: amount, source, date only), and License (inspected: email, active/disabled status, purchased_at, order_reference; admin-only CRUD), plus User and WebhookLog (not yet inspected). Check Base44 code references for Expense and Income before deciding whether these are active records or legacy entities. User and WebhookLog need to be classified as identity/admin support before migration.
+The Base44 Code view screenshot also shows these entity files: Expense (inspected: amount, category, date only), Income (inspected: amount, source, date only), License (inspected: email, active/disabled status, purchased_at, order_reference; admin-only CRUD), and User (inspected: role admin|user and backend-controlled license_active; user role required), plus WebhookLog (not yet inspected). Check Base44 code references for Expense and Income before deciding whether these are active records or legacy entities. User and WebhookLog need to be classified as identity/admin support before migration.
 
 Supplier/Bill entities were not visible in the captured Base44 entity list. The V2 suppliers/bills tables therefore appear to be additional V2 scope unless more Base44 source confirms otherwise.
 
