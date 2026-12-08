@@ -274,3 +274,10 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - Negative preflight test for Origin `https://example.com` returned HTTP 204 but did NOT include `Access-Control-Allow-Origin`. This is expected: HTTP 204 only means the OPTIONS handler answered; the browser will block the cross-origin POST because the response does not authorize that origin.
 - These are Cloudflare editor/preview HTTP panel tests only. The screenshot does not prove the change has been deployed to production. Do not describe CORS as live until a post-deployment check against the production Worker confirms both cases.
 - Before any future OTP browser fetch uses cookies/credentials, review the fetch credentials setting. The current CORS response does not include `Access-Control-Allow-Credentials`; the planned Bearer-token adapter should avoid credentialed cross-origin cookies unless explicitly required.
+
+## Production CORS deployment status — 2026-12-08
+
+- Cloudflare editor screenshot after deployment shows revision `ab606d27` marked `(Active) Latest`, confirming that the edited Worker revision is active in production.
+- The HTTP panel still had the negative test Origin `https://example.com` selected after deployment and returned HTTP 204 without an `Access-Control-Allow-Origin` header, consistent with the deny behaviour.
+- One final live production preflight remains: set Origin to `https://bizsnapshot.base44.app` and send OPTIONS to `/auth/request-otp`; confirm response includes `Access-Control-Allow-Origin: https://bizsnapshot.base44.app`. Only then mark the Base44 production CORS path verified.
+- Do not infer that the React app has been connected or launched by this CORS deployment; this only publishes the updated existing OTP Worker.
