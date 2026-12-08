@@ -13,6 +13,7 @@ Status: first-pass mapping based on the Base44 entity definitions and React scre
 | Payment | customer_invoice_payments + related transactions | Add bank_account_id, note, and currency snapshot. Payment creation, ledger row, invoice paid total/status and income transaction need one atomic Worker operation. |
 | Customer | customers | Main fields already exist. Preserve notes, contact details and business scope. UI currently creates/deletes but has no edit flow. |
 | Expense | Not yet mapped | Legacy/simple entity with only amount, category and date. Search Base44 code for references before migrating; do not duplicate rows already represented by Transaction. |
+| Income | Not yet mapped | Legacy/simple entity with amount, source and date only. Search Base44 code for references before migrating; do not duplicate rows already represented by Transaction. |
 | SetAside | reserve_payments | Add bank_account_id. Map purpose=tithe to reserve_type=giving and preserve date/note. |
 | TaxYear | tax_years (new table) | Entire entity is missing in current V2 schema. Store bracket JSON, rebates, thresholds, dates, source, updated date and active flag. Enforce one active row and admin-only writes in Worker. |
 
@@ -49,7 +50,7 @@ Status: first-pass mapping based on the Base44 entity definitions and React scre
 
 ## Remaining source confirmation
 
-The Base44 Code view screenshot also shows these entity files: Expense (inspected: amount, category, date only), plus Income, License, User, and WebhookLog (not yet inspected). Check Base44 code references for Expense and Income before deciding whether these are active records or legacy entities. License, User and WebhookLog need to be classified as licensing/admin support before migration.
+The Base44 Code view screenshot also shows these entity files: Expense (inspected: amount, category, date only) and Income (inspected: amount, source, date only), plus License, User, and WebhookLog (not yet inspected). Check Base44 code references for Expense and Income before deciding whether these are active records or legacy entities. License, User and WebhookLog need to be classified as licensing/admin support before migration.
 
 Supplier/Bill entities were not visible in the captured Base44 entity list. The V2 suppliers/bills tables therefore appear to be additional V2 scope unless more Base44 source confirms otherwise.
 
