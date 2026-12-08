@@ -63,3 +63,11 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - The additive compatibility SQL was executed successfully in a temporary in-memory SQLite database after applying V2_DATABASE_SCHEMA_CLEAN.sql.
 - This confirms the SQL statements are syntactically compatible with the current base schema and that the expected added columns / tax_years table can be created.
 - This is NOT a production D1 deployment, a live data migration, a Cloudflare Worker authorization test, or an application integration test. Do not run it against the licensing database. Back up and test against a staging D1 database first.
+## Financial query and calculation findings — src/hooks/useFinance.js
+
+- `useMoneyOverview` loads up to 200 accounts and up to 2,000 transactions for the selected business scope, then calculates balances from opening_balance plus income minus expenses.
+- `useReportTransactions` filters by business_id and date range, sorts by date, and loads up to 2,000 transactions. There is no pagination in either hook. Accounts/reports can silently undercount once the record limit is exceeded; V2 APIs must paginate or aggregate safely server-side.
+- Dashboard/global totals and month totals sum transaction.amount values directly across all selected businesses. Since businesses can have different currency values, the app must group totals by currency or explicitly convert with a disclosed exchange rate. Never aggregate mixed currencies as one number.
+- These hooks count all outgoing transactions. They do not filter `expense_type === 'personal'`; use a clear classification policy for dashboard business summaries, reports, SARS estimates and tithe-on-profit calculations. Preserve personal spending for account balance/cashflow views, but exclude it from business deductible expenses/profit where appropriate.
+- Account balance is opening_balance + income movements - outgoing movements. Keep opening balances and account currency/business currency aligned during migration; never double-count opening balances as transactions.
+- Data scope is business_id based; multi-business aggregation should first partition by currency and owner, and every query must remain owner-scoped server-side.
