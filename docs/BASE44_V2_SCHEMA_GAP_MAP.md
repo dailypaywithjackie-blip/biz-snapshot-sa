@@ -198,3 +198,24 @@ The provided Worker has these routes and contracts:
 - For email OTP, AuthError, SubmitButton and AuthLink can be reused. GoogleButton is Base44/social-provider-specific and should not appear in the passwordless OTP screen unless a separate social-login feature is explicitly retained.
 - Keep the loading/disabled and accessible alert semantics when replacing the login form. Preserve the AuthLink returnTo propagation and continue sanitizing the target with safeReturnTo/sanitizeReturnTo.
 - This file does not include OTP input, resend countdown, code length validation, request throttling display, or device identity UI; those need a dedicated OTP flow component that talks to the existing Cloudflare Worker contract.
+
+## Exact passwordless login implementation contract (React app adapter)
+
+The existing Cloudflare Auth Worker source currently supports:
+- POST /auth/request-otp with JSON { email }. Generic success is { ok:true, message }; rate-limit is 429; delivery failure is 502; configuration failure is 503.
+- POST /auth/verify-otp with JSON { email, code, deviceId, deviceLabel }. Success is { ok:true, token, expiresAt, user:{id,email}, entitlement:{deviceLimit} }. Invalid/expired code is 400, too many attempts 429, inactive entitlement/device limit 403.
+- POST /auth/me with Authorization: Bearer <token>. Success returns { ok:true, user:{id,email}, expiresAt }; missing/expired/revoked session returns 401.
+- POST /auth/logout with Authorization: Bearer <token>; returns { ok:true } even if already expired.
+
+Implementation decisions required before replacing Base44 AuthContext:
+1. Persist the bearer token in a secure app session store and clear it after logout/401. The existing HTML prototype uses IndexedDB, but the React app currently has no equivalent store shown; select a deliberate durable store and protect against XSS. Never put tokens in URL/search params or logs.
+2. Generate and persist a stable device ID (the HTML prototype uses localStorage key bizSnapshotDeviceId) and send a short device label on verify-otp. Keep device identity separate from the session token.
+3. Normalize Worker user into the AuthContext shape expected throughout React: {id,email,role,license_active}. Worker currently returns only {id,email}. Extend the Worker to fetch trusted role and active entitlement state; do not fake admin status client-side.
+4. Add an entitlement/license re-check to /auth/me or, at minimum, on every financial API request. The current seven-day session authentication does not re-check active entitlement on /auth/me.
+5. Add the final React app origin to the Worker CORS allowlist. Current source allows only https://dailypaywithjackie-blip.github.io; use the actual final deployment origin(s), narrowly allowlisted, never wildcard.
+6. LoginPage UX: first form requests a code; after generic success, show a six-digit numeric input and verify action. Include resend cooldown/429 messaging, expired-code handling, busy state, accessible errors and a back/change-email action. No password, social Google or Base44 MFA route in the agreed default flow.
+7. Use safeReturnTo() before starting and after verifying; preserve the sanitizer and never persist OTP code or token in the return URL.
+8. AuthGate keeps the beforeLoad route guarantee: children/loaders only run after /auth/me validates a live session and trusted licence state. Distinguish anonymous, unregistered/no active licence, disabled user, and transient service outage.
+9. Keep an explicit handling path for device-limit errors and support contact. OTP request responses are intentionally generic to avoid disclosing whether an email has an active entitlement.
+
+Status: this is a contract/implementation plan. The Base44 React project is still not present in the GitHub repository; current repo branches contain the standalone HTML app. Do not treat this document as a completed React login implementation.
