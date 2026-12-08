@@ -104,3 +104,11 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - The shell also mounts `BusinessProvider` around the routed app and provides the same shared header/mobile navigation for all child routes.
 - This file does not reveal which events trigger replay, whether initial queue flush occurs on mount, how reconnect is handled, or what SyncStatus displays. Those behaviours live in `src/hooks/useRealtimeSync.js` and `src/components/SyncStatus.jsx`, which still need inspection.
 - V2 should retain a persistent sync indicator and make queued / syncing / synced / failed states distinguishable, with a recoverable error path; do not show a misleading green/synced state while local writes remain pending.
+## Realtime subscription findings — src/hooks/useRealtimeSync.js
+
+- The hook subscribes to Base44 realtime events for Business, Account, Transaction, Invoice, Payment, Customer and SetAside.
+- Any subscribed entity event schedules a debounced React Query invalidate after 800 ms. This refreshes cached queries across the app when another device changes a record.
+- It does not subscribe to TaxYear, License, Expense, Income, User or WebhookLog.
+- It does not import or call `flushQueue()`, so this hook alone is not the offline replay mechanism. The location that triggers queue flush (possibly SyncStatus.jsx, another hook, or app startup listener) still needs to be identified.
+- Subscription errors are swallowed and returned null; the UI may continue without realtime updates and no warning is surfaced here. V2 should expose subscription connection state/failures and reconnect behaviour.
+- For the Cloudflare/D1 V2 architecture, realtime invalidation needs a replacement transport or explicit polling/refetch strategy; do not assume Base44 subscribe is compatible with D1/Cloudflare.
