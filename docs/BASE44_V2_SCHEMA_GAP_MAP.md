@@ -173,3 +173,10 @@ The provided Worker has these routes and contracts:
 - Current `/auth/me` authenticates the session against app_users but does not re-check the active entitlement in LICENSES. The financial API Worker must enforce active entitlement on every data request (and ideally /auth/me should report a current license state) so a revoked entitlement cannot continue using an unexpired seven-day session.
 - The browser adapter must store/retrieve the bearer token and device identifier carefully, call these exact routes/methods, preserve session expiry, expose `me/logout/requestOtp/verifyOtp` methods, and normalize Worker responses into the AuthContext contract. Do not invent Base44-style SDK endpoints.
 - The Worker returns a generic request-OTP response for unknown/no-entitlement email addresses; the UI should say "check your inbox if the purchase email is eligible" and let verify step show the actual inactive/no-purchase result.
+## Safe authentication return navigation — src/lib/authReturnTo.js
+
+- Both `?returnTo=` and the platform-compatible `?from_url=` parameters are accepted.
+- Return destinations are resolved against the current origin and rejected when they point to a different origin. The sanitizer also rejects normalized protocol-relative paths, backslashes, and auth pages (/login, /register, /forgot-password, /reset-password) to prevent open redirects and auth loops.
+- Bootstrap/session parameters (access_token, clear_access_token, app_id, app_base_url, functions_version, from_url, returnTo) are stripped from the destination before navigation. Legitimate in-app query parameters remain.
+- `currentPath()`, `currentUrl()` and `returnToSearch()` share the same safe rules. Keep this sanitizer when moving to Cloudflare OTP; do not replace it with a simple origin-only check.
+- The OTP UI should use `safeReturnTo()` before starting the flow and navigate only to the sanitized destination after successful verification. Never put OTP codes, session tokens, or raw secrets in returnTo/from_url query strings.
