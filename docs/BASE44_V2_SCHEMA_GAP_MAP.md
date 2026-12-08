@@ -191,3 +191,10 @@ The provided Worker has these routes and contracts:
 - The current Worker success payloads return `user: {id,email}` only. The React app needs `user.role` for admin UI and the original User entity has `license_active`. After the role migration is applied, update both verify-otp and /auth/me to return server-derived `role` and current `license_active` (or normalize an equivalent trusted entitlement status). Never trust these values from browser input.
 - The existing Worker uses the separate LICENSES database binding for entitlements/devices and the DB binding for OTPs/users/sessions. Continue to keep licensing data separate from business financial data. Purchase entitlements are created only by the verified PayPal payment handler, not by OTP.
 - The existing HTML test uses a seven-day bearer session. Its local session storage and the React Query auth cache lifecycle must be reconciled carefully; do not store OTP code or raw session tokens in URL parameters.
+
+## Shared auth UI pieces — src/components/auth/parts.jsx
+
+- Reusable pieces include AuthError (alert), SubmitButton (busy/disabled state), GoogleButton (Base44 social auth flow), OrDivider, and AuthLink (preserves sanitized returnTo through returnToSearch).
+- For email OTP, AuthError, SubmitButton and AuthLink can be reused. GoogleButton is Base44/social-provider-specific and should not appear in the passwordless OTP screen unless a separate social-login feature is explicitly retained.
+- Keep the loading/disabled and accessible alert semantics when replacing the login form. Preserve the AuthLink returnTo propagation and continue sanitizing the target with safeReturnTo/sanitizeReturnTo.
+- This file does not include OTP input, resend countdown, code length validation, request throttling display, or device identity UI; those need a dedicated OTP flow component that talks to the existing Cloudflare Worker contract.
