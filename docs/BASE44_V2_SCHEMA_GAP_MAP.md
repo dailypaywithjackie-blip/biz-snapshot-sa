@@ -267,3 +267,10 @@ function corsHeaders(request) {
 This preserves the existing GitHub Pages origin, adds only the verified current Base44 origin, and omits `Access-Control-Allow-Origin` for any other browser origin. Requests without an Origin header retain the existing server-to-server/default behaviour. This CORS patch must be tested on a preview or after a rollback point before deployment. It is not authentication: OTP validation, active entitlement, session validation and owner-scoped financial API authorization must remain enforced server-side.
 
 Do not add an unconfirmed custom domain or wildcard origin. When the final React app is deployed on another verified origin, add that exact origin deliberately.
+
+## CORS preflight test results from Cloudflare editor — 2026-12-08
+
+- Preflight test for Origin `https://bizsnapshot.base44.app` to `/auth/request-otp` returned HTTP 204 and included `Access-Control-Allow-Origin: https://bizsnapshot.base44.app`, plus allowed methods and headers. This confirms the current preview/editor code allows the verified Base44 origin.
+- Negative preflight test for Origin `https://example.com` returned HTTP 204 but did NOT include `Access-Control-Allow-Origin`. This is expected: HTTP 204 only means the OPTIONS handler answered; the browser will block the cross-origin POST because the response does not authorize that origin.
+- These are Cloudflare editor/preview HTTP panel tests only. The screenshot does not prove the change has been deployed to production. Do not describe CORS as live until a post-deployment check against the production Worker confirms both cases.
+- Before any future OTP browser fetch uses cookies/credentials, review the fetch credentials setting. The current CORS response does not include `Access-Control-Allow-Credentials`; the planned Bearer-token adapter should avoid credentialed cross-origin cookies unless explicitly required.
