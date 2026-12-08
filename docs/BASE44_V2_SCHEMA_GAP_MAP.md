@@ -142,3 +142,8 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - A specific `user_not_registered` response shows a dedicated UserNotRegistered screen. Other auth failures use the default error boundary; retry can re-request the session.
 - The Cloudflare OTP adapter must preserve these routing guarantees: only verify OTP/session then populate the trusted authQuery result; keep anonymous vs unregistered vs expired/disabled licence vs temporary outage as distinct states; always enforce auth server-side in the Worker as well. Do not allow child loaders to run with no valid session.
 - Remaining auth review: inspect the login route/page, OTP components, and `authReturnTo.js` to map the complete sign-in and return navigation flow before replacing Base44 auth calls.
+## Login route wrapper — src/routes/login.jsx
+
+- The `/login` route is client-only (`ssr: false`) and delegates all login UI and behaviour to `components/auth/LoginPage`.
+- This wrapper contains no authentication API calls, form validation, OTP logic, returnTo parsing, or error handling itself. Those behaviours must be inspected in `src/components/auth/LoginPage.jsx` and its child components before replacing the Base44 sign-in flow.
+- The OTP integration should keep the same /login route so AuthGate's redirect target remains stable; preserve returnTo/from_url handling through the login component and return navigation helper.
