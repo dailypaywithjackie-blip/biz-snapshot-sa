@@ -97,3 +97,10 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - There is no transaction-level atomicity across replayed operations. Invoice payment flows, invoice+ledger updates and linked business/account creation need server-side atomic endpoints or compensating operations with idempotency keys.
 - The module itself does not show when/how flushQueue is invoked (online event, app startup, authentication restoration, manual action). Inspect AppLayout.jsx / SyncStatus.jsx and their call sites before changing the queue lifecycle.
 - V2 requirements: durable IndexedDB queue, stable idempotency keys, operation dependency graph and temp-ID mapping for create and bulkCreate, bounded backoff for transient failures, explicit handling of 401/403 and license expiry without data loss, visible error/retry/export UX, ordering and conflict policy, and owner/license checks on replay.
+## App shell sync wiring — src/components/AppLayout.jsx
+
+- The authenticated AppShell mounts `useRealtimeSync()` unconditionally, so the realtime/offline sync lifecycle is activated for the main authenticated application shell.
+- `SyncStatus` is rendered in the top header beside the language toggle, so the UI has a persistent place to show sync state.
+- The shell also mounts `BusinessProvider` around the routed app and provides the same shared header/mobile navigation for all child routes.
+- This file does not reveal which events trigger replay, whether initial queue flush occurs on mount, how reconnect is handled, or what SyncStatus displays. Those behaviours live in `src/hooks/useRealtimeSync.js` and `src/components/SyncStatus.jsx`, which still need inspection.
+- V2 should retain a persistent sync indicator and make queued / syncing / synced / failed states distinguishable, with a recoverable error path; do not show a misleading green/synced state while local writes remain pending.
