@@ -281,3 +281,10 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - The HTTP panel still had the negative test Origin `https://example.com` selected after deployment and returned HTTP 204 without an `Access-Control-Allow-Origin` header, consistent with the deny behaviour.
 - One final live production preflight remains: set Origin to `https://bizsnapshot.base44.app` and send OPTIONS to `/auth/request-otp`; confirm response includes `Access-Control-Allow-Origin: https://bizsnapshot.base44.app`. Only then mark the Base44 production CORS path verified.
 - Do not infer that the React app has been connected or launched by this CORS deployment; this only publishes the updated existing OTP Worker.
+
+## Final post-deployment CORS verification — 2026-12-08
+
+- After Cloudflare revision `ab606d27` was marked Active, the Base44 preflight test was repeated against `https://biz-snapshot-v2-auth.dailypaywithjackie.workers.dev/auth/request-otp` with Origin `https://bizsnapshot.base44.app`, requested method POST, and requested headers content-type, authorization.
+- The HTTP panel returned 204 and included `Access-Control-Allow-Origin: https://bizsnapshot.base44.app`, `Access-Control-Allow-Methods: GET, POST, OPTIONS`, and `Access-Control-Allow-Headers: content-type, authorization`.
+- The preceding negative test using Origin `https://example.com` returned 204 but omitted `Access-Control-Allow-Origin`.
+- Together these screenshots confirm the edited Worker configuration allows the Base44 app origin and does not grant an arbitrary origin CORS access. This verifies CORS preflight only; it does not yet verify a real OTP request, email delivery, verification, /auth/me session response, licence enforcement, or React app integration.
