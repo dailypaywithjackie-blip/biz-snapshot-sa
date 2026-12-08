@@ -153,3 +153,23 @@ The Base44 app source is not yet in GitHub; this branch currently contains the s
 - This does not match the agreed Biz Snapshot V2 sign-in UX: email address + six-digit code delivered by email, with no password. The Base44 password/MFA/Google flows should be replaced by the existing Cloudflare email OTP flow, not layered on top of it.
 - Keep `safeReturnTo()` semantics: after a successful OTP verification, navigate back to the original in-app path safely. Preserve the support email and clear handling for unregistered email, disabled/no licence, expired OTP, rate limits and temporary Worker/email delivery outages.
 - The exact Base44 MFA and return-to helpers still need inspection: `src/lib/authMfa.js`, `src/lib/authReturnTo.js`, and the email OTP Worker request/response contract. Do not remove Base44 auth imports until the replacement contract and all consumers are mapped.
+
+## Base44 auth MFA helper and existing Cloudflare OTP Worker contract
+
+### Base44 helper — src/lib/authMfa.js
+- Current Base44 password login calls `POST /api/apps/{appId}/auth/login` with email/password and may set a Base44 access token.
+- Base44 MFA continuation uses an MFA handoff + PKCE verifier in sessionStorage and redirects to the Base44 `/auth/mfa` page.
+- Social login (Google and other providers) also delegates to Base44 endpoints. This entire Base44-specific helper is not reusable for Cloudflare OTP.
+
+### Existing Cloudflare Worker — /mnt/data/biz-snapshot-v2-auth-worker.txt
+The provided Worker has these routes and contracts:
+- `POST /auth/request-otp` body: `{ email }`; normal success response: `{ ok:true, message }`. It deliberately returns a generic message when no active entitlement exists, to reduce license enumeration. OTP expires after 10 minutes; max 3 requests per 15 minutes.
+- `POST /auth/verify-otp` body: `{ email, code, deviceId, deviceLabel }`; success response: `{ ok:true, token, expiresAt, user:{id,email}, entitlement:{deviceLimit} }`. OTP is six digits, single-use, max five attempts. Active entitlement is required and device slots are enforced.
+- `POST /auth/me` with `Authorization: Bearer <token>`; success currently returns `{ ok:true, user:{id,email}, expiresAt }`; invalid/expired session returns 401.
+- `POST /auth/logout` with Bearer token; revokes the current session.
+- The Worker stores only a hash of the session token, creates seven-day sessions, and expects a stable deviceId supplied by the client.
+- CORS currently allows only `https://dailypaywithjackie-blip.github.io` (or no Origin). Confirm the final Base44/custom app origin and add only the required production/test origins before serving the React app from a different domain.
+- Worker success responses currently omit Base44's `user.role` and `license_active`. The React app uses `user.role === "admin"` to render the licence admin link and gates entity access on license_active. Add trusted role to app_users (or a separately managed role table) and include it from /auth/me; derive license state from the entitlement store/server check. Never accept role/license status from request JSON.
+- Current `/auth/me` authenticates the session against app_users but does not re-check the active entitlement in LICENSES. The financial API Worker must enforce active entitlement on every data request (and ideally /auth/me should report a current license state) so a revoked entitlement cannot continue using an unexpired seven-day session.
+- The browser adapter must store/retrieve the bearer token and device identifier carefully, call these exact routes/methods, preserve session expiry, expose `me/logout/requestOtp/verifyOtp` methods, and normalize Worker responses into the AuthContext contract. Do not invent Base44-style SDK endpoints.
+- The Worker returns a generic request-OTP response for unknown/no-entitlement email addresses; the UI should say "check your inbox if the purchase email is eligible" and let verify step show the actual inactive/no-purchase result.
