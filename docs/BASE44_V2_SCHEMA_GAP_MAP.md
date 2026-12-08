@@ -60,7 +60,7 @@ Supplier/Bill entities were not visible in the captured Base44 entity list. The 
 The Base44 app source is not yet in GitHub; this branch currently contains the separate HTML V2 source only. Therefore no claim is made that React/Base44 code has been integrated.
 ## Schema migration smoke test
 
-- The additive compatibility SQL was executed successfully in a temporary in-memory SQLite database after applying V2_DATABASE_SCHEMA_CLEAN.sql.
+- Additive compatibility migrations 001 and 002 were executed successfully in a temporary in-memory SQLite database after applying V2_DATABASE_SCHEMA_CLEAN.sql. This includes creation of tax_years and addition of the app_users.role column.
 - This confirms the SQL statements are syntactically compatible with the current base schema and that the expected added columns / tax_years table can be created.
 - This is NOT a production D1 deployment, a live data migration, a Cloudflare Worker authorization test, or an application integration test. Do not run it against the licensing database. Back up and test against a staging D1 database first.
 ## Financial query and calculation findings — src/hooks/useFinance.js
