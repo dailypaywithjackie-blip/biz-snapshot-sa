@@ -2,12 +2,13 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
+import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency } from "@/lib/format";
 import { businessIncomeAndFees, expenseTotals, transactionParts } from "@/lib/splitTransactions";
 function outstanding(invoice){return Math.max(0,Number(invoice.total||0)-Number(invoice.amount_paid||0));}
 function overdue(date){return Boolean(date)&&date<new Date().toISOString().slice(0,10);}
 export function ReportsPage(){
- const {activeBusiness}=useBusinesses();const id=activeBusiness?.id;const qc=useQueryClient();
+ const {activeBusiness}=useBusinesses();const {language,t}=useLanguage();const id=activeBusiness?.id;const qc=useQueryClient();
  const now=new Date();const startYear=now.getMonth()+1>=3?now.getFullYear():now.getFullYear()-1;
  const [from,setFrom]=useState(startYear+"-03-01");const [to,setTo]=useState(now.toISOString().slice(0,10));
  const [bill,setBill]=useState({supplier_id:"",bill_number:"",issue_date:now.toISOString().slice(0,10),due_date:"",description:"",total:""});
@@ -53,30 +54,30 @@ export function ReportsPage(){
   const csv=[header,...lines].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
   const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="biz-snapshot-"+from+"-to-"+to+".csv";a.click();URL.revokeObjectURL(url);
  }
- if(!activeBusiness)return <main className="page-wrap"><h1>Verslae</h1><p>Skep eers 'n besigheid.</p></main>;
+ if(!activeBusiness)return <main className="page-wrap"><h1>{t("reports.title")}</h1><p>Skep eers 'n besigheid.</p></main>;
  const loading=txQ.isLoading||invoicesQ.isLoading||customerPaymentsQ.isLoading||suppliersQ.isLoading||billsQ.isLoading||paymentsQ.isLoading||accountsQ.isLoading;
  const error=[txQ.error,invoicesQ.error,customerPaymentsQ.error,suppliersQ.error,billsQ.error,paymentsQ.error,accountsQ.error].find(Boolean);
  return <main className="page-wrap">
-  <header className="page-heading"><div><p className="eyebrow">VERSLAE</p><h1>Verslae en uitstaande lyste</h1><p className="muted">Sien wie jou nog moet betaal en watter verskaffers jy nog moet betaal.</p></div></header>
-  <section className="panel"><div className="panel-heading"><h2>Finansiële verslag</h2><button className="primary-button" type="button" onClick={download} disabled={!transactions.length}>Laai CSV af</button></div>
+  <header className="page-heading"><div><p className="eyebrow">{language === "en" ? "REPORTS" : "VERSLAE"}</p><h1>{t("reports.title")}</h1><p className="muted">{t("reports.subtitle")}</p></div></header>
+  <section className="panel"><div className="panel-heading"><h2>{t("reports.financial")}</h2><button className="primary-button" type="button" onClick={download} disabled={!transactions.length}>Laai CSV af</button></div>
    <div className="form-grid"><label>Van<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Tot<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
-   {loading?<p className="loading-card">Laai verslae…</p>:<><div className="stats-grid compact-stats"><Stat label="Besigheidsinkomste" value={income}/><Stat label="Fooie" value={fees}/><Stat label="Besigheidsuitgawes" value={costs}/><Stat label="Netto" value={income-fees-costs} highlight/></div>
+   {loading?<p className="loading-card">{t("reports.loading")}</p>:<><div className="stats-grid compact-stats"><Stat label="Besigheidsinkomste" value={income}/><Stat label="Fooie" value={fees}/><Stat label="Besigheidsuitgawes" value={costs}/><Stat label="Netto" value={income-fees-costs} highlight/></div>
     <div className="record-list">{categoryRows.slice(0,12).map(x=><div className="record-row" key={x.direction+"-"+x.category}><div><strong>{x.category}</strong><small>{x.direction==="in"?"Geld In":"Geld Uit"}</small></div><b>{x.direction==="in"?"+":"−"}{formatCurrency(x.amount)}</b></div>)}</div></>}
    {error&&<p className="error-note">Verslagdata kon nie volledig laai nie: {error.message}</p>}
   </section>
-  <section className="panel"><div className="panel-heading"><div><h2>Customer Outstanding</h2><p className="muted">Kliënte wat nog geld aan jou besigheid skuld.</p></div><span className="count-pill">{customersOutstanding.length} fakture</span></div>
-   {invoicesQ.isLoading?<p>Laai kliënte se uitstaande fakture…</p>:invoicesQ.error?<p className="error-note">{invoicesQ.error.message}</p>:!customersOutstanding.length?<p className="empty-state">Geen kliëntefakture is tans uitstaande nie.</p>:
+  <section className="panel"><div className="panel-heading"><div><h2>{t("reports.customerOutstanding")}</h2><p className="muted">{t("reports.customerNote")}</p></div><span className="count-pill">{customersOutstanding.length} fakture</span></div>
+   {invoicesQ.isLoading?<p>{language === "en" ? "Loading outstanding customer invoices…" : "Laai kliënte se uitstaande fakture…"}</p>:invoicesQ.error?<p className="error-note">{invoicesQ.error.message}</p>:!customersOutstanding.length?<p className="empty-state">Geen kliëntefakture is tans uitstaande nie.</p>:
     <div className="table-wrap"><table><thead><tr><th>Kliënt</th><th>Faktuur</th><th>Vervaldatum</th><th>Status</th><th>Faktuurbedrag</th><th>Betaal</th><th>Uitstaande</th></tr></thead><tbody>
      {customersOutstanding.map(x=><tr key={x.id}><td>{x.customer_name||x.customer_id||"Kliënt"}</td><td>{x.number||x.invoice_number}</td><td>{x.due_date||"—"}</td><td>{overdue(x.due_date)?"Agterstallig":x.paid>0?"Gedeeltelik betaal":"Onbetaal"}</td><td>{formatCurrency(x.total)}</td><td>{formatCurrency(x.paid)}</td><td className="money">{formatCurrency(x.remaining)}</td></tr>)}
     </tbody></table></div>}
    {!!customersOutstanding.length&&<p className="micro-note">Totale uitstaande kliëntebedrag: <strong>{formatCurrency(customersOutstanding.reduce((s,x)=>s+x.remaining,0))}</strong>. Betalings verminder die faktuurbalans.</p>}
   </section>
-  <section className="panel"><div className="panel-heading"><div><h2>Supplier Outstanding</h2><p className="muted">Verskafferfakture wat die besigheid nog moet betaal.</p></div><span className="count-pill">{supplierBills.length} fakture</span></div>
-   {billsQ.isLoading||paymentsQ.isLoading?<p>Laai verskafferfakture…</p>:billsQ.error||paymentsQ.error?<p className="error-note">{(billsQ.error||paymentsQ.error).message}</p>:!supplierBills.length?<p className="empty-state">Geen uitstaande verskafferfakture nie. Jy kan hulle hieronder vaslê.</p>:
-    <div className="table-wrap"><table><thead><tr><th>Verskaffer</th><th>Faktuur</th><th>Vervaldatum</th><th>Status</th><th>Faktuurbedrag</th><th>Betaal</th><th>Uitstaande</th><th></th></tr></thead><tbody>
-     {supplierBills.map(x=><tr key={x.id}><td>{supplierNames.get(x.supplier_id)||"Verskaffer"}</td><td>{x.bill_number}</td><td>{x.due_date||"—"}</td><td>{overdue(x.due_date)?"Agterstallig":x.paid>0?"Gedeeltelik betaal":"Onbetaal"}</td><td>{formatCurrency(x.total)}</td><td>{formatCurrency(x.paid)}</td><td className="money">{formatCurrency(x.remaining)}</td><td><button className="secondary-button compact" type="button" onClick={()=>{setPaying(x.id);setPayment(p=>({...p,amount:x.remaining.toFixed(2)}));}}>Registreer betaling</button></td></tr>)}
+  <section className="panel"><div className="panel-heading"><div><h2>{t("reports.supplierOutstanding")}</h2><p className="muted">{t("reports.supplierNote")}</p></div><span className="count-pill">{supplierBills.length} fakture</span></div>
+   {billsQ.isLoading||paymentsQ.isLoading?<p>{language === "en" ? "Loading supplier bills…" : "Laai verskafferfakture…"}</p>:billsQ.error||paymentsQ.error?<p className="error-note">{(billsQ.error||paymentsQ.error).message}</p>:!supplierBills.length?<p className="empty-state">Geen uitstaande verskafferfakture nie. Jy kan hulle hieronder vaslê.</p>:
+    <div className="table-wrap"><table><thead><tr><th>{t("reports.supplier")}</th><th>{t("reports.invoice")}</th><th>{t("reports.due")}</th><th>{t("reports.status")}</th><th>{t("reports.amount")}</th><th>{t("reports.paid")}</th><th>{t("reports.remaining")}</th><th></th></tr></thead><tbody>
+     {supplierBills.map(x=><tr key={x.id}><td>{supplierNames.get(x.supplier_id)||"Verskaffer"}</td><td>{x.bill_number}</td><td>{x.due_date||"—"}</td><td>{overdue(x.due_date)?"Agterstallig":x.paid>0?"Gedeeltelik betaal":"Onbetaal"}</td><td>{formatCurrency(x.total)}</td><td>{formatCurrency(x.paid)}</td><td className="money">{formatCurrency(x.remaining)}</td><td><button className="secondary-button compact" type="button" onClick={()=>{setPaying(x.id);setPayment(p=>({...p,amount:x.remaining.toFixed(2)}));}}>{t("reports.recordPayment")}</button></td></tr>)}
     </tbody></table></div>}
-   {paying&&<div className="panel-sub"><h3>Registreer verskafferbetaling</h3><form className="form-grid" onSubmit={e=>{e.preventDefault();payBill.mutate();}}>
+   {paying&&<div className="panel-sub"><h3>{t("reports.recordPayment")}</h3><form className="form-grid" onSubmit={e=>{e.preventDefault();payBill.mutate();}}>
     <label>Bedrag (R)<input required type="number" min="0.01" step="0.01" value={payment.amount} onChange={e=>setPayment(p=>({...p,amount:e.target.value}))}/></label>
     <label>Datum<input required type="date" value={payment.date} onChange={e=>setPayment(p=>({...p,date:e.target.value}))}/></label>
     <label>Betaal uit rekening<select required value={payment.account_id} onChange={e=>setPayment(p=>({...p,account_id:e.target.value}))}><option value="">Kies rekening</option>{(accountsQ.data||[]).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
@@ -84,15 +85,15 @@ export function ReportsPage(){
     <div className="form-actions"><button className="primary-button" disabled={payBill.isPending}>{payBill.isPending?"Stoor…":"Stoor betaling"}</button><button type="button" className="secondary-button" onClick={()=>setPaying("")}>Kanselleer</button></div>
    </form>{payBill.error&&<p className="error-note">{payBill.error.message}</p>}</div>}
   </section>
-  <section className="panel"><h2>Voeg supplier bill by</h2><p className="muted">Teken 'n verskafferfaktuur aan sodat die uitstaande bedrag in die lys verskyn.</p>
-   {suppliers.length===0?<p className="notice">Voeg eers 'n verskaffer onder Verskaffers by.</p>:<form className="form-grid" onSubmit={e=>{e.preventDefault();saveBill.mutate();}}>
-    <label>Verskaffer<select required value={bill.supplier_id} onChange={e=>setBill(x=>({...x,supplier_id:e.target.value}))}><option value="">Kies verskaffer</option>{suppliers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-    <label>Faktuurnommer<input required value={bill.bill_number} onChange={e=>setBill(x=>({...x,bill_number:e.target.value}))}/></label>
-    <label>Faktuurdatum<input required type="date" value={bill.issue_date} onChange={e=>setBill(x=>({...x,issue_date:e.target.value}))}/></label>
-    <label>Vervaldatum<input type="date" value={bill.due_date} onChange={e=>setBill(x=>({...x,due_date:e.target.value}))}/></label>
-    <label className="form-field-wide">Beskrywing<input value={bill.description} onChange={e=>setBill(x=>({...x,description:e.target.value}))}/></label>
-    <label>Totale bedrag (R)<input required type="number" min="0.01" step="0.01" value={bill.total} onChange={e=>setBill(x=>({...x,total:e.target.value}))}/></label>
-    <div className="form-actions"><button className="primary-button" disabled={saveBill.isPending}>{saveBill.isPending?"Stoor…":"Stoor supplier bill"}</button></div>
+  <section className="panel"><h2>{t("reports.addBill")}</h2><p className="muted">{t("reports.addBillNote")}</p>
+   {suppliers.length===0?<p className="notice">{t("reports.addSupplierFirst")}</p>:<form className="form-grid" onSubmit={e=>{e.preventDefault();saveBill.mutate();}}>
+    <label>{t("reports.supplier")}<select required value={bill.supplier_id} onChange={e=>setBill(x=>({...x,supplier_id:e.target.value}))}><option value="">{language === "en" ? "Choose supplier" : "Kies verskaffer"}</option>{suppliers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+    <label>{language === "en" ? "Invoice number" : "Faktuurnommer"}<input required value={bill.bill_number} onChange={e=>setBill(x=>({...x,bill_number:e.target.value}))}/></label>
+    <label>{language === "en" ? "Invoice date" : "Faktuurdatum"}<input required type="date" value={bill.issue_date} onChange={e=>setBill(x=>({...x,issue_date:e.target.value}))}/></label>
+    <label>{t("reports.due")}<input type="date" value={bill.due_date} onChange={e=>setBill(x=>({...x,due_date:e.target.value}))}/></label>
+    <label className="form-field-wide">{t("transactions.description")}<input value={bill.description} onChange={e=>setBill(x=>({...x,description:e.target.value}))}/></label>
+    <label>{language === "en" ? "Total amount (R)" : "Totale bedrag (R)"}<input required type="number" min="0.01" step="0.01" value={bill.total} onChange={e=>setBill(x=>({...x,total:e.target.value}))}/></label>
+    <div className="form-actions"><button className="primary-button" disabled={saveBill.isPending}>{saveBill.isPending?"Stoor…":"{t("reports.saveBill")}"}</button></div>
    </form>}
    {saveBill.error&&<p className="error-note">{saveBill.error.message}</p>}
   </section>
