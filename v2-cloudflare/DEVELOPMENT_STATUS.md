@@ -30,7 +30,8 @@ The separate `biz-snapshot-v2-auth` Worker was manually updated and deployed in 
 
 ## Not yet signed off for customer launch
 
-- End-to-end API and D1 tests for every entity, multiple-business isolation, account type values and supplier/customer partial-payment flows.
+- End-to-end API and D1 tests for every entity, multiple-business isolation, account type values and supplier/customer partial-payment flows. The detailed matrix is in `DATA_API_ACCEPTANCE_CHECKLIST.md`.
+- The live `biz-snapshot-v2-api` Worker source must be captured from Cloudflare and reviewed/version-controlled before changes to endpoint or D1 mappings. The source is not presently stored in this repository.
 - Actual live D1 schema review, backup and any needed additive migration. No production data migration has been run.
 - Split details use a versioned JSON envelope in `transactions.note`; normalized `transaction_splits` persistence is not wired up.
 - SARS values are a fixed 2027 table and require a reviewed annual update; they do not automatically synchronize with SARS.
