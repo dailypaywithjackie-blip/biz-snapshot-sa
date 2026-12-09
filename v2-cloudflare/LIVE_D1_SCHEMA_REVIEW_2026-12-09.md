@@ -227,3 +227,16 @@ Observed:
 This is a successful **two-business Transactions-page UI isolation smoke test**, in addition to the previously recorded dashboard/account summary test.
 
 Scope limitation: these two screenshots confirm selected-business filtering in the dashboard/account summaries and transaction lists. Customer, supplier, invoice, supplier-bill, reports, SARS, giving, bank imports and separate-user/API authorization still need their own end-to-end tests.
+
+
+## Two-business customers-page isolation smoke test — 9 December 2026
+
+The owner supplied screenshots of the Customers page with each business selected.
+
+Observed:
+- Original `Biz Snapshot Cloud Test` shows the existing customer `Susan`.
+- `Biz Snapshot Isolation Test 2` shows the empty state: no customers yet.
+
+This is a successful **Customers-page UI isolation smoke test**: the original business's customer record is not displayed in the second test business.
+
+Scope limitation: this confirms the Customers page's selected-business filter for the records shown. It does not yet test adding a new customer in each business, invoice/customer dropdown isolation, supplier separation, reports, or cross-user API authorization.
