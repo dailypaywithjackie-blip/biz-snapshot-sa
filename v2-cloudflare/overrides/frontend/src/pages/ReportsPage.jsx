@@ -39,7 +39,7 @@ export function ReportsPage(){
   let paymentRow;
   try{
    paymentRow=await base44.entities.SupplierBillPayment.create({business_id:id,bill_id:row.id,supplier_id:row.supplier_id,transaction_id:tx.id,date:payment.date,amount,method:"EFT",account_id:payment.account_id,reference:payment.reference.trim()});
-   const nextPaid=row.paid+amount;const nextStatus=nextPaid+0.005>=Number(row.total||0)?"paid":"partially_paid";
+   const nextPaid=row.paid+amount;const nextStatus=nextPaid+0.005>=Number(row.total||0)?"paid":"part_paid";
    await base44.entities.SupplierBill.update(row.id,{status:nextStatus});
   }catch(error){
    if(paymentRow?.id){try{await base44.entities.SupplierBillPayment.delete(paymentRow.id);}catch{}}
@@ -73,8 +73,8 @@ export function ReportsPage(){
   </section>
   <section className="panel"><div className="panel-heading"><div><h2>Supplier Outstanding</h2><p className="muted">Verskafferfakture wat die besigheid nog moet betaal.</p></div><span className="count-pill">{supplierBills.length} fakture</span></div>
    {billsQ.isLoading||paymentsQ.isLoading?<p>Laai verskafferfakture…</p>:billsQ.error||paymentsQ.error?<p className="error-note">{(billsQ.error||paymentsQ.error).message}</p>:!supplierBills.length?<p className="empty-state">Geen uitstaande verskafferfakture nie. Jy kan hulle hieronder vaslê.</p>:
-    <div className="table-wrap"><table><thead><tr><th>Verskaffer</th><th>Faktuur</th><th>Vervaldatum</th><th>Faktuurbedrag</th><th>Betaal</th><th>Uitstaande</th><th></th></tr></thead><tbody>
-     {supplierBills.map(x=><tr key={x.id}><td>{supplierNames.get(x.supplier_id)||"Verskaffer"}</td><td>{x.bill_number}</td><td>{x.due_date||"—"}{overdue(x.due_date)&&<small>Agterstallig</small>}</td><td>{formatCurrency(x.total)}</td><td>{formatCurrency(x.paid)}</td><td className="money">{formatCurrency(x.remaining)}</td><td><button className="secondary-button compact" type="button" onClick={()=>{setPaying(x.id);setPayment(p=>({...p,amount:x.remaining.toFixed(2)}));}}>Registreer betaling</button></td></tr>)}
+    <div className="table-wrap"><table><thead><tr><th>Verskaffer</th><th>Faktuur</th><th>Vervaldatum</th><th>Status</th><th>Faktuurbedrag</th><th>Betaal</th><th>Uitstaande</th><th></th></tr></thead><tbody>
+     {supplierBills.map(x=><tr key={x.id}><td>{supplierNames.get(x.supplier_id)||"Verskaffer"}</td><td>{x.bill_number}</td><td>{x.due_date||"—"}</td><td>{overdue(x.due_date)?"Agterstallig":x.paid>0?"Gedeeltelik betaal":"Onbetaal"}</td><td>{formatCurrency(x.total)}</td><td>{formatCurrency(x.paid)}</td><td className="money">{formatCurrency(x.remaining)}</td><td><button className="secondary-button compact" type="button" onClick={()=>{setPaying(x.id);setPayment(p=>({...p,amount:x.remaining.toFixed(2)}));}}>Registreer betaling</button></td></tr>)}
     </tbody></table></div>}
    {paying&&<div className="panel-sub"><h3>Registreer verskafferbetaling</h3><form className="form-grid" onSubmit={e=>{e.preventDefault();payBill.mutate();}}>
     <label>Bedrag (R)<input required type="number" min="0.01" step="0.01" value={payment.amount} onChange={e=>setPayment(p=>({...p,amount:e.target.value}))}/></label>
