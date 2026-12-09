@@ -145,3 +145,18 @@ The owner subsequently ran the same `sqlite_master` query against ten key tables
 The API mapping is correct for the two different payment dates: frontend `Payment.date` maps to D1 `payment_date`, while frontend `SupplierBillPayment.date` maps to D1 `paid_date`. The API returns either stored date as the frontend `date`.
 
 No schema change is required for invoice payment date mapping. Do not add a redundant `business_id` to `transaction_splits` without a clear need; its `transaction_id` already references a transaction which carries `owner_id` and `business_id`. Classification remains the missing normalized split field.
+
+
+## Read-only payment and split consistency check — 9 December 2026
+
+The owner ran the combined read-only integrity query against `biz-snapshot-data`. All five checks returned **0 issues**:
+
+| Check | Issues |
+|---|---:|
+| Customer payments without valid income transaction | 0 |
+| Supplier payments without valid expense transaction | 0 |
+| Invoice paid amount differs from payment records | 0 |
+| Supplier bill payments exceed bill total | 0 |
+| Split amounts differ from original transaction | 0 |
+
+This confirms the existing stored rows pass these five consistency checks at the time of the query. It does not yet prove that new frontend payment flows, API authorization, business isolation, rollback paths, bank statement imports, or all entity CRUD operations pass end-to-end tests.
