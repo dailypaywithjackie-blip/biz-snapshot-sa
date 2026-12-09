@@ -49,7 +49,8 @@ export function SettingsPage() {
   const revoke = useMutation({
     mutationFn: (deviceRecordId) => base44.auth.revokeDevice(deviceRecordId),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["account-devices"] });
+      // Device revocation also invalidates sessions for security.
+      window.location.reload();
     },
   });
 
