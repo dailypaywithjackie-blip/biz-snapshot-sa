@@ -29,7 +29,7 @@ export function SarsPage(){
  const totalIncome=n(salary)+Math.max(0,profit)+n(other);const beforeRebate=grossTax(totalIncome);const afterRebate=Math.max(0,beforeRebate-REBATES[age]);const payePaid=n(paye);const balance=afterRebate-payePaid;
  const companyBase=companyProfit.trim()===""?Math.max(0,profit):n(companyProfit);const companyAmount=companyTax(companyBase,companyType);
  const now=new Date();const prior=new Date(now);prior.setMonth(prior.getMonth()-12);const since=prior.toISOString().slice(0,10);const today=now.toISOString().slice(0,10);
- const rolling=transactions.filter(x=>x.direction==="in"&&x.date>=since&&x.date<=today).reduce((s,x)=>s+n(x.amount),0);
+ const rolling=businessIncomeAndFees(transactions.filter(x=>x.direction==="in"&&x.date>=since&&x.date<=today)).income;
  if(!activeBusiness)return <main className="page-wrap"><h1>SARS-beplanning</h1><p>Skep eers 'n besigheid.</p></main>;
  return <main className="page-wrap">
   <header className="page-heading"><div><p className="eyebrow">SARS · BELASTINGJAAR {YEAR}</p><h1>SARS-beplanning</h1><p className="muted">Afsonderlike skattings vir individue, maatskappye en BTW.</p></div><span className="status-pill">2027-tabel</span></header>
