@@ -22,7 +22,7 @@ The frontend build has passed GitHub Actions. Cloudflare Pages has successfully 
 
 ## Confirmed in Cloudflare dashboard
 
-The existing `biz-snapshot-v2-api` Worker is deployed and bound to `biz-snapshot-data`. Its entity mapping includes SupplierBillPayment; it translates payment date to `paid_date`, amount to `amount_cents`, and applies cents conversion. This confirms the backend fields exist, but it does not replace full create/read/update/delete tests from the V2 app.
+The existing `biz-snapshot-v2-api` Worker is deployed and bound to `biz-snapshot-data`. Its exact source was supplied on 9 December 2026, saved in `reference/api/biz-snapshot-v2-api-worker.js`, and passed `node --check`. The Worker maps all current frontend entities to D1, uses owner-scoped reads/writes, checks active business ownership, validates invoice/customer and payment/transaction relationships, and converts money to/from integer cents. It maps `SupplierBillPayment.date` to `paid_date` and `amount` to `amount_cents`.
 
 ## Manual Cloudflare Auth Worker update
 
@@ -32,7 +32,7 @@ The separate `biz-snapshot-v2-auth` Worker was manually updated and deployed in 
 
 - End-to-end API and D1 tests for every entity, multiple-business isolation, account type values and supplier/customer partial-payment flows. The detailed matrix is in `DATA_API_ACCEPTANCE_CHECKLIST.md`.
 - The live `biz-snapshot-v2-api` Worker source must be captured from Cloudflare and reviewed/version-controlled before changes to endpoint or D1 mappings. The source is not presently stored in this repository.
-- Actual live D1 schema review, backup and any needed additive migration. No production data migration has been run.
+- Actual live D1 schema review, backup and any needed additive migration. No production data migration has been run. Important: the checked-in `schema/V2_DATABASE_SCHEMA.sql` and migration files do not yet describe all the column names used by the deployed Data API Worker (for example, `account_name`, `transaction_type`, and the current TaxYear/TaxBracket fields). The Worker header refers to migration 0003, but no migration 0003 file is currently in this branch. Do not run any migration until the exact `biz-snapshot-data` schema is inventoried read-only and reconciled.
 - Split details use a versioned JSON envelope in `transactions.note`; normalized `transaction_splits` persistence is not wired up.
 - SARS values are a fixed 2027 table and require a reviewed annual update; they do not automatically synchronize with SARS.
 - Full V1 data export/import, R2 receipt storage, OCR, bank reconciliation, PDF/Excel/ZIP exports, backup/restore, and purchase entitlement/device acceptance tests remain outstanding.
