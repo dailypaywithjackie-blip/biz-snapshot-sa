@@ -1,0 +1,38 @@
+import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/lib/AuthContext";
+import { useBusinesses } from "@/lib/BusinessContext";
+import { base44 } from "@/api/base44Client";
+import { LanguageProvider, useLanguage } from "@/lib/LanguageContext";
+import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, FileText, FileUp, ChartNoAxesCombined, Calculator, HandHeart, Settings, LogOut, Languages } from "lucide-react";
+const navigation=[
+ ["/","nav.dashboard",LayoutDashboard],["/transaksies","nav.transactions",ArrowLeftRight],["/rekeninge","nav.accounts",Landmark],
+ ["/klante","nav.customers",Users],["/verskaffers","nav.suppliers",Truck],["/fakture","nav.invoices",FileText],
+ ["/bankstaat","nav.bankImport",FileUp],["/verslae","nav.reports",ChartNoAxesCombined],["/sars","nav.sars",Calculator],
+ ["/tiende","nav.giving",HandHeart],["/instellings","nav.settings",Settings],
+];
+export function AppShell(props){
+ return <LanguageProvider><AppShellContent {...props}/></LanguageProvider>;
+}
+
+function AppShellContent({children}){
+ const {user,logout}=useAuth();const {businesses,activeBusiness,selectBusiness,refresh}=useBusinesses();
+ const {language,setLanguage,t}=useLanguage();const queryClient=useQueryClient();
+ useEffect(()=>{if(activeBusiness?.language==="en"||activeBusiness?.language==="af")setLanguage(activeBusiness.language);},[activeBusiness?.id,activeBusiness?.language,setLanguage]);
+ const [showNewBusiness,setShowNewBusiness]=useState(false);const [newBusinessName,setNewBusinessName]=useState("");
+ const createBusiness=useMutation({mutationFn:async()=>{const business=await base44.entities.Business.create({name:newBusinessName.trim(),currency:"ZAR",language,sars_reserve_rate:0.25,giving_rate:0.10,giving_basis:"profit"});await base44.entities.Account.create({business_id:business.id,name:language==="en"?"Main account":"Hoofrekening",type:"bank",opening_balance:0});return business;},onSuccess:async business=>{await refresh();selectBusiness(business.id);await queryClient.invalidateQueries();setNewBusinessName("");setShowNewBusiness(false);}});
+ const switchLanguage=async()=>{const next=language==="af"?"en":"af";setLanguage(next);if(activeBusiness?.id){try{await base44.entities.Business.update(activeBusiness.id,{language:next});await refresh();}catch(error){console.error("Could not save language preference",error);}}};
+ return <div className="app-layout"><aside className="sidebar">
+  <div className="brand-row"><div className="brand-mark">BS</div><div><strong>Biz Snapshot SA</strong><small>V2 · Cloudflare</small></div></div>
+  <div className="business-chip"><span>{t("shell.activeBusiness")}</span>{businesses.length>1?<select aria-label={t("shell.activeBusiness")} value={activeBusiness?.id||""} onChange={e=>selectBusiness(e.target.value)}>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select>:<strong>{activeBusiness?.name||t("shell.noBusiness")}</strong>}
+   <button className="small-action" type="button" onClick={()=>setShowNewBusiness(v=>!v)}>{t("shell.addBusiness")}</button>
+   {showNewBusiness&&<form className="business-add-form" onSubmit={e=>{e.preventDefault();createBusiness.mutate();}}><input required value={newBusinessName} onChange={e=>setNewBusinessName(e.target.value)} placeholder={t("shell.businessName")}/><button className="primary-button" disabled={createBusiness.isPending}>{createBusiness.isPending?t("shell.creating"):t("shell.create")}</button>{createBusiness.error&&<small className="error-note">{createBusiness.error.message}</small>}</form>}
+  </div>
+  <nav className="main-nav">{navigation.map(([to,key,Icon])=><Link key={to} to={to} activeOptions={{exact:to==="/"}} activeProps={{className:"nav-item active"}} className="nav-item"><Icon size={17}/><span>{t(key)}</span></Link>)}</nav>
+  <div className="sidebar-footer"><div className="user-email">{user?.email||""}</div><div className="footer-actions">
+   <button className="small-action" type="button" onClick={switchLanguage}><Languages size={15}/>{language==="af"?"English":"Afrikaans"}</button>
+   <button className="small-action" type="button" onClick={logout}><LogOut size={15}/>{t("shell.logout")}</button>
+  </div></div>
+ </aside><main className="main-area"><header className="mobile-header"><div className="brand-mark">BS</div><strong>Biz Snapshot SA</strong></header>{children}</main></div>;
+}

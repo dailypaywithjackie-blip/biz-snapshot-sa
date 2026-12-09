@@ -31,9 +31,17 @@ function json(data, status = 200, headers = {}) {
 
 function corsHeaders(request) {
   const origin = request.headers.get("Origin");
-  const allowed = !origin || origin === ALLOWED_ORIGIN;
+  const isPagesPreview =
+    typeof origin === "string" &&
+    /^https:\/\/[a-z0-9-]+\.biz-snapshot-sa-v2\.pages\.dev$/i.test(origin);
+  const allowed =
+    !origin ||
+    origin === ALLOWED_ORIGIN ||
+    origin === "https://biz-snapshot-sa-v2.pages.dev" ||
+    isPagesPreview;
+
   return {
-    "Access-Control-Allow-Origin": allowed ? (origin || ALLOWED_ORIGIN) : ALLOWED_ORIGIN,
+    ...(origin && allowed ? { "Access-Control-Allow-Origin": origin } : {}),
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
@@ -229,25 +237,31 @@ async function verifyOtp(request, env, headers) {
   `).bind(entitlement.id, deviceHash).first();
 
   try {
-    if (device && device.revoked_at) {
+    if (device && !device.revoked_at) {
+      // A device already registered to this purchase can continue to sign in.
+      await env.LICENSES.prepare(`UPDATE v2_devices SET last_seen_at = ?, device_label = ? WHERE id = ?`)
+        .bind(now, deviceLabel, device.id).run();
+    } else {
+      // Enforce the purchased device limit for BOTH new devices and reactivated devices.
       const activeCount = await env.LICENSES.prepare(`
         SELECT COUNT(*) AS total FROM v2_devices
         WHERE entitlement_id = ? AND revoked_at IS NULL
       `).bind(entitlement.id).first();
-      if (Number(activeCount?.total || 0) >= Number(entitlement.device_limit || 3)) {
+      const deviceLimit = Number(entitlement.device_limit || 3);
+      if (Number(activeCount?.total || 0) >= deviceLimit) {
         return json({ ok: false, error: "All device slots are in use. Remove an old device before signing in here." }, 403, headers);
       }
-      await env.LICENSES.prepare(`
-        UPDATE v2_devices SET revoked_at = NULL, device_label = ?, last_seen_at = ? WHERE id = ?
-      `).bind(deviceLabel, now, device.id).run();
-    } else if (device) {
-      await env.LICENSES.prepare(`UPDATE v2_devices SET last_seen_at = ?, device_label = ? WHERE id = ?`)
-        .bind(now, deviceLabel, device.id).run();
-    } else {
-      await env.LICENSES.prepare(`
-        INSERT INTO v2_devices (id, entitlement_id, device_id_hash, device_label, created_at, last_seen_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).bind(crypto.randomUUID(), entitlement.id, deviceHash, deviceLabel, now, now).run();
+
+      if (device) {
+        await env.LICENSES.prepare(`
+          UPDATE v2_devices SET revoked_at = NULL, device_label = ?, last_seen_at = ? WHERE id = ?
+        `).bind(deviceLabel, now, device.id).run();
+      } else {
+        await env.LICENSES.prepare(`
+          INSERT INTO v2_devices (id, entitlement_id, device_id_hash, device_label, created_at, last_seen_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).bind(crypto.randomUUID(), entitlement.id, deviceHash, deviceLabel, now, now).run();
+      }
     }
   } catch (error) {
     const message = String(error?.message || error);
@@ -277,6 +291,95 @@ async function verifyOtp(request, env, headers) {
   }, 200, headers);
 }
 
+async function listDevices(request, env, headers) {
+  const session = await authenticate(request, env);
+  if (!session) return json({ ok: false, error: "Session expired. Please sign in again." }, 401, headers);
+  if (!env.LICENSES || !env.AUTH_PEPPER) {
+    return json({ ok: false, error: "Device management is not configured yet." }, 503, headers);
+  }
+
+  const entitlement = await activeEntitlement(env, session.email);
+  if (!entitlement) return json({ ok: false, error: "No active Biz Snapshot V2 purchase was found." }, 403, headers);
+
+  let body = {};
+  try { body = await readJson(request); } catch { /* current device marker is optional */ }
+  const currentDeviceId = String(body.deviceId || "").trim();
+  const currentHash = currentDeviceId
+    ? await sha256(`${session.user_id}:${currentDeviceId}:${env.AUTH_PEPPER}`)
+    : "";
+
+  const result = await env.LICENSES.prepare(`
+    SELECT id, device_label, created_at, last_seen_at, revoked_at, device_id_hash
+    FROM v2_devices
+    WHERE entitlement_id = ?
+    ORDER BY last_seen_at DESC
+  `).bind(entitlement.id).all();
+  const devices = (result.results || []).map((row) => ({
+    id: row.id,
+    deviceLabel: row.device_label || "Device",
+    createdAt: row.created_at,
+    lastSeenAt: row.last_seen_at,
+    revokedAt: row.revoked_at,
+    isCurrent: Boolean(currentHash && safeEqual(currentHash, String(row.device_id_hash || ""))),
+  }));
+  const activeCount = devices.filter((device) => !device.revokedAt).length;
+  return json({
+    ok: true,
+    devices,
+    activeCount,
+    deviceLimit: Number(entitlement.device_limit || 3),
+  }, 200, headers);
+}
+
+async function revokeDevice(request, env, headers) {
+  const session = await authenticate(request, env);
+  if (!session) return json({ ok: false, error: "Session expired. Please sign in again." }, 401, headers);
+  if (!env.LICENSES || !env.AUTH_PEPPER) {
+    return json({ ok: false, error: "Device management is not configured yet." }, 503, headers);
+  }
+
+  let body;
+  try { body = await readJson(request); } catch { return json({ ok: false, error: "Invalid request." }, 400, headers); }
+  const deviceRecordId = String(body.deviceRecordId || "").trim();
+  const currentDeviceId = String(body.deviceId || "").trim();
+  if (!deviceRecordId) return json({ ok: false, error: "Choose a device to remove." }, 400, headers);
+
+  const entitlement = await activeEntitlement(env, session.email);
+  if (!entitlement) return json({ ok: false, error: "No active Biz Snapshot V2 purchase was found." }, 403, headers);
+
+  const target = await env.LICENSES.prepare(`
+    SELECT id, device_id_hash
+    FROM v2_devices
+    WHERE id = ? AND entitlement_id = ? AND revoked_at IS NULL
+    LIMIT 1
+  `).bind(deviceRecordId, entitlement.id).first();
+  if (!target) return json({ ok: false, error: "That device is no longer active. Refresh the list." }, 404, headers);
+
+  const currentHash = currentDeviceId
+    ? await sha256(`${session.user_id}:${currentDeviceId}:${env.AUTH_PEPPER}`)
+    : "";
+  if (currentHash && safeEqual(currentHash, String(target.device_id_hash || ""))) {
+    return json({ ok: false, error: "You cannot remove the device you are currently using. Sign in on another device to remove this one." }, 400, headers);
+  }
+
+  const now = new Date().toISOString();
+  await env.LICENSES.prepare(`
+    UPDATE v2_devices SET revoked_at = ?
+    WHERE id = ? AND entitlement_id = ? AND revoked_at IS NULL
+  `).bind(now, deviceRecordId, entitlement.id).run();
+
+  // Sessions do not yet carry a device-record foreign key. Revoke all of this
+  // user's sessions after a device removal so the removed device cannot keep
+  // using a previously issued bearer token. The remaining devices can sign in
+  // again with the same purchase email; no purchase or business data is changed.
+  await env.DB.prepare(`
+    UPDATE app_sessions SET revoked_at = ?
+    WHERE user_id = ? AND revoked_at IS NULL
+  `).bind(now, session.user_id).run();
+
+  return json({ ok: true, deviceRecordId, revokedAt: now, sessionsRevoked: true }, 200, headers);
+}
+
 async function authenticate(request, env) {
   const authorization = request.headers.get("Authorization") || "";
   const match = authorization.match(/^Bearer\s+([A-Za-z0-9_-]{30,})$/);
@@ -304,6 +407,8 @@ async function handle(request, env) {
 
   if (url.pathname === "/auth/request-otp") return await requestOtp(request, env, headers);
   if (url.pathname === "/auth/verify-otp") return await verifyOtp(request, env, headers);
+  if (url.pathname === "/auth/devices/list") return await listDevices(request, env, headers);
+  if (url.pathname === "/auth/devices/revoke") return await revokeDevice(request, env, headers);
 
   if (url.pathname === "/auth/me") {
     const session = await authenticate(request, env);

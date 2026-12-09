@@ -4,10 +4,13 @@ on:
   push:
     branches:
       - v2-cloudflare
+      - v2-feature-additions-2026-12-09
     paths:
       - "v2-cloudflare/frontend-source.b64.part*"
       - "v2-cloudflare/brand-assets/**"
       - "v2-cloudflare/build-frontend.sh"
+      - "v2-cloudflare/overrides/**"
+      - "v2-cloudflare/migrations/**"
       - ".github/workflows/v2-frontend-build.yml"
   workflow_dispatch:
 
@@ -18,7 +21,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out V2 branch
+      - name: Check out V2 feature branch
         uses: actions/checkout@v4
 
       - name: Set up Node.js

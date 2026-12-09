@@ -1,0 +1,122 @@
+import { useMemo, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowDownLeft, ArrowUpRight, Plus, Trash2, Split } from "lucide-react";
+import { base44 } from "@/api/base44Client";
+import { useBusinesses } from "@/lib/BusinessContext";
+import { useLanguage } from "@/lib/LanguageContext";
+import { formatCurrency, formatDate } from "@/lib/format";
+import { encodeSplitNote, decodeSplitNote } from "@/lib/splitTransactions";
+import "@/styles/feature-additions.css";
+
+const INCOME = ["Sales", "Services", "Digital Products", "Other"];
+const EXPENSE = ["Stock & Materials", "Rent", "Electricity & Water", "Phone & Internet", "Marketing", "Bank Fees", "Transport", "Equipment", "Subscriptions", "Other"];
+const blank = () => ({ direction: "in", date: new Date().toISOString().slice(0, 10), description: "", party: "", category: "Services", amount: "", fees: "0", expense_type: "business", status: "paid", account_id: "", note: "" });
+
+export function TransactionsPage() {
+  const { activeBusiness } = useBusinesses();
+  const { language, t } = useLanguage();
+  const id = activeBusiness?.id;
+  const qc = useQueryClient();
+  const [form, setForm] = useState(blank);
+  const [splitOn, setSplitOn] = useState(false);
+  const [splits, setSplits] = useState([]);
+  const classes = [
+    ["business", t("transactions.business")], ["personal", t("transactions.personal")],
+    ["sars", t("transactions.sars")], ["giving", t("transactions.giving")], ["uncertain", t("transactions.uncertain")],
+  ];
+  const accounts = useQuery({ queryKey: ["accounts", id], enabled: Boolean(id), queryFn: () => base44.entities.Account.filter({ business_id: id }, "name") });
+  const accountId = form.account_id || accounts.data?.[0]?.id || "";
+  const query = useQuery({ queryKey: ["transactions", id], enabled: Boolean(id), queryFn: () => base44.entities.Transaction.filter({ business_id: id }, "-date") });
+  const splitTotal = useMemo(() => splits.reduce((sum, item) => sum + (Number(item.amount) || 0), 0), [splits]);
+  const balanced = Math.round(splitTotal * 100) === Math.round((Number(form.amount) || 0) * 100) && splits.length >= 2 && splits.every((item) => item.category.trim() && Number(item.amount) > 0);
+
+  const save = useMutation({
+    mutationFn: () => {
+      if (!accountId) throw new Error(t("transactions.firstAccount"));
+      if (!(Number(form.amount) > 0)) throw new Error(language === "en" ? "Enter an amount greater than zero." : "Voer 'n bedrag groter as nul in.");
+      if (splitOn && !balanced) throw new Error(language === "en" ? "The split amounts must equal the original transaction total." : "Die verdeelde bedrae moet presies gelyk wees aan die oorspronklike bedrag.");
+      return base44.entities.Transaction.create({
+        ...form, business_id: id, account_id: accountId, currency: activeBusiness?.currency || "ZAR",
+        amount: Number(form.amount), fees: form.direction === "in" ? Number(form.fees || 0) : 0,
+        category: splitOn ? (language === "en" ? "Split transaction" : "Verdeelde transaksie") : form.category,
+        expense_type: splitOn ? "business" : form.expense_type,
+        note: splitOn ? encodeSplitNote(form.note, splits) : form.note.trim(),
+      });
+    },
+    onSuccess: async () => { await qc.invalidateQueries(); setForm(blank()); setSplitOn(false); setSplits([]); },
+  });
+
+  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const direction = (value) => { setForm((current) => ({ ...current, direction: value, category: value === "in" ? "Services" : "Stock & Materials", expense_type: "business", fees: value === "in" ? current.fees : "0" })); setSplitOn(false); setSplits([]); };
+  const toggleSplit = () => { if (!splitOn) setSplits([{ category: form.category, classification: form.expense_type, amount: form.amount }, { category: "", classification: "business", amount: "" }]); else setSplits([]); setSplitOn((value) => !value); };
+  const updatePart = (index, key, value) => setSplits((items) => items.map((item, i) => i === index ? { ...item, [key]: value } : item));
+
+  if (!activeBusiness) return <PageTitle title={t("transactions.title")} note={t("accounts.first")} />;
+
+  return (
+    <div className="page-wrap">
+      <PageTitle title={t("transactions.title")} note={t("transactions.subtitle")} />
+      <section className="panel">
+        <h2>{t("transactions.add")}</h2>
+        <form className="form-grid" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
+          <div className="form-field-wide">
+            <span className="field-label">{t("transactions.choose")}</span>
+            <div className="money-direction-grid" role="group" aria-label={t("transactions.choose")}>
+              <button type="button" aria-pressed={form.direction === "in"} className={form.direction === "in" ? "money-direction-button active income" : "money-direction-button"} onClick={() => direction("in")}>
+                <ArrowDownLeft size={23} /><span><strong>{t("transactions.in")}</strong><small>{t("transactions.inNote")}</small></span>
+              </button>
+              <button type="button" aria-pressed={form.direction === "out"} className={form.direction === "out" ? "money-direction-button active expense" : "money-direction-button"} onClick={() => direction("out")}>
+                <ArrowUpRight size={23} /><span><strong>{t("transactions.out")}</strong><small>{t("transactions.outNote")}</small></span>
+              </button>
+            </div>
+          </div>
+          <label>{t("transactions.account")}<select required value={accountId} onChange={(event) => update("account_id", event.target.value)}>{(accounts.data || []).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+          <label>{t("transactions.date")}<input type="date" required value={form.date} onChange={(event) => update("date", event.target.value)} /></label>
+          <label>{t("transactions.description")}<input required value={form.description} onChange={(event) => update("description", event.target.value)} /></label>
+          <label>{form.direction === "in" ? t("transactions.customer") : t("transactions.supplier")}<input value={form.party} onChange={(event) => update("party", event.target.value)} /></label>
+          {!splitOn && <label>{t("transactions.category")}<select value={form.category} onChange={(event) => update("category", event.target.value)}>{(form.direction === "in" ? INCOME : EXPENSE).map((category) => <option key={category}>{category}</option>)}</select></label>}
+          <label>{t("transactions.total")}<input type="number" min="0.01" step="0.01" required value={form.amount} onChange={(event) => update("amount", event.target.value)} /></label>
+          {form.direction === "in" ? <label>{t("transactions.fees")}<input type="number" min="0" step="0.01" value={form.fees} onChange={(event) => update("fees", event.target.value)} /></label> :
+            !splitOn ? <label>{t("transactions.expenseFor")}<select value={form.expense_type} onChange={(event) => update("expense_type", event.target.value)}>{classes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label> : null}
+          <label className="form-field-wide">{t("transactions.note")}<input value={form.note} onChange={(event) => update("note", event.target.value)} /></label>
+          <div className="form-field-wide split-toggle-row">
+            <div><strong>{t("transactions.splitPrompt")}</strong><small>{t("transactions.splitHint")}</small></div>
+            <button type="button" className={splitOn ? "secondary-button split-toggle on" : "secondary-button split-toggle"} onClick={toggleSplit}><Split size={16} />{splitOn ? t("transactions.splitOn") : t("transactions.splitOff")}</button>
+          </div>
+          {splitOn && <div className="form-field-wide split-editor">
+            <div className="split-editor-heading"><div><strong>{t("transactions.splitTitle")}</strong><small>{t("transactions.splitBank")}</small></div>
+              <button type="button" className="secondary-button compact" onClick={() => setSplits((items) => [...items, { category: "", classification: "business", amount: "" }])}><Plus size={14} /> {t("transactions.addPart")}</button>
+            </div>
+            {splits.map((part, index) => <div className="split-line" key={index}>
+              <label>{t("transactions.category")}<input value={part.category} onChange={(event) => updatePart(index, "category", event.target.value)} /></label>
+              <label>{t("transactions.assign")}<select value={part.classification} onChange={(event) => updatePart(index, "classification", event.target.value)}>{classes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              <label>{t("transactions.amount")}<input type="number" min="0.01" step="0.01" value={part.amount} onChange={(event) => updatePart(index, "amount", event.target.value)} /></label>
+              <button type="button" className="icon-button split-remove" disabled={splits.length <= 2} onClick={() => setSplits((items) => items.filter((_, i) => i !== index))} aria-label={t("transactions.removePart")}><Trash2 size={15} /></button>
+            </div>)}
+            <div className="split-total-row"><span>{language === "en" ? "Allocated" : "Verdeel"}: {formatCurrency(splitTotal)}</span><strong className={balanced ? "positive" : "negative"}>{balanced ? t("transactions.balanced") : t("transactions.needsAllocate", { amount: formatCurrency(Number(form.amount || 0) - splitTotal) })}</strong></div>
+            <p className="micro-note">{t("transactions.notDuplicated")}</p>
+          </div>}
+          <div className="form-actions"><button className="primary-button" disabled={save.isPending || !accountId || (splitOn && !balanced)}>{save.isPending ? t("transactions.saving") : t("transactions.save")}</button></div>
+        </form>
+        {!accounts.isLoading && !accounts.data?.length && <p className="error-note">{t("transactions.firstAccount")}</p>}
+        {save.error && <p className="error-note">{save.error.message}</p>}
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading"><h2>{t("transactions.list")}</h2><span className="count-pill">{query.data?.length || 0}</span></div>
+        {query.isLoading ? <p>{language === "en" ? "Loading…" : "Laai…"}</p> : query.error ? <p className="error-note">{query.error.message}</p> : !query.data?.length ? <p className="empty-state">{t("transactions.empty")}</p> : (
+          <div className="table-wrap"><table>
+            <thead><tr><th>{t("transactions.date")}</th><th>{t("transactions.description")}</th><th>{language === "en" ? "Category / split" : "Kategorie / verdeling"}</th><th>{language === "en" ? "Type" : "Tipe"}</th><th>{t("transactions.total")}</th></tr></thead>
+            <tbody>{query.data.map((item) => {
+              const decoded = decodeSplitNote(item.note || "");
+              const split = Boolean(decoded.splits?.length);
+              const summary = split ? decoded.splits.map((part) => part.category + ": " + formatCurrency(part.amount)).join(" · ") : item.category;
+              return <tr key={item.id}><td>{formatDate(item.date)}</td><td>{item.description || item.party}</td><td>{summary}{split && <small>{language === "en" ? "One bank transaction" : "Een banktransaksie"} · {decoded.splits.length} {language === "en" ? "parts" : "dele"}</small>}</td><td>{item.direction === "in" ? t("transactions.inLabel") : item.expense_type === "personal" ? t("transactions.personal") : t("transactions.outLabel")}</td><td className="money">{item.direction === "in" ? "+" : "−"}{formatCurrency(item.amount)}</td></tr>;
+            })}</tbody>
+          </table></div>
+        )}
+      </section>
+    </div>
+  );
+}
+function PageTitle({ title, note }) { return <header className="page-heading"><div><p className="eyebrow">BIZ SNAPSHOT SA V2</p><h1>{title}</h1><p className="muted">{note}</p></div></header>; }
