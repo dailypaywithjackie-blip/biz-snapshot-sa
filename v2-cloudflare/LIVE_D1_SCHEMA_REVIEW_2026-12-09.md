@@ -125,3 +125,23 @@ These are read-only inspection queries. Do not run any `ALTER TABLE`, `CREATE TA
 - No data was inserted, updated or deleted.
 - Do not use `biz-snapshot-licenses` for app-data changes.
 - V1 remains on `main`; this V2 work stays on `v2-cloudflare` via PR #2.
+
+
+## Focused DDL confirmation from follow-up screenshots
+
+The owner subsequently ran the same `sqlite_master` query against ten key tables. The visible DDL confirms:
+
+- `businesses`: `business_type` default `sole_proprietor`; `financial_year_start_month`; `sars_reserve_rate`; `giving_rate`; `giving_basis`; and `language`.
+- `bank_accounts`: `account_name`, `bank_name`, `account_type`, `opening_balance_cents`, `is_active`.
+- `transactions`: `bank_account_id`, `transaction_date`, `transaction_type` constrained to `income|expense|transfer`, `amount_cents`, `is_business`, `transfer_reference`, `source`, `currency`, `fees_cents`, `status`, `classification` constrained to `business|personal|sars|giving|uncertain`, `source_fingerprint`, `note`.
+- `customer_invoices`: `invoice_number`, `issue_date`, `due_date`, `subtotal_cents`, `tax_cents`, `total_cents`, `status` constrained to `unpaid|part_paid|paid|overdue|cancelled`, `items_json`, `vat_rate`, `payment_methods_json`, `amount_paid_cents`, `customer_name`, `is_draft`.
+- `customer_invoice_payments`: `invoice_id`, `transaction_id`, `payment_date`, `amount_cents`, `method`, `reference`.
+- `supplier_bills`: `bill_number`, `issue_date`, `due_date`, `subtotal_cents`, `tax_cents`, `total_cents`, `status`, `items_json`, `vat_rate`, `payment_methods_json`.
+- `supplier_bill_payments`: `bill_id`, `transaction_id`, `paid_date`, `amount_cents`, `method`, `reference`.
+- `tax_years`: `owner_id`, `label`, `start_date`, `end_date`, `is_current`, `last_updated`.
+- `tax_brackets`: `owner_id`, `tax_year_id`, `lower_bound_cents`, `upper_bound_cents`, `base_tax_cents`, `marginal_rate`.
+- `transaction_splits`: `owner_id`, `transaction_id`, `category`, `amount_cents`, `note`, `created_at`. There is no `business_id` or `classification` column in the live table.
+
+The API mapping is correct for the two different payment dates: frontend `Payment.date` maps to D1 `payment_date`, while frontend `SupplierBillPayment.date` maps to D1 `paid_date`. The API returns either stored date as the frontend `date`.
+
+No schema change is required for invoice payment date mapping. Do not add a redundant `business_id` to `transaction_splits` without a clear need; its `transaction_id` already references a transaction which carries `owner_id` and `business_id`. Classification remains the missing normalized split field.
