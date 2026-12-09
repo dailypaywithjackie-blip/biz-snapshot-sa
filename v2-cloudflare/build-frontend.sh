@@ -38,16 +38,16 @@ if [[ -d "$ROOT/overrides/frontend/src" ]]; then
 fi
 
 
-echo "===== FRONTEND API CONTRACT: URLS ====="
-grep -RhoE "['\\\x22\\x60](/[^'\\\x22\\x60 ]+|https?://[^'\\\x22\\x60 ]+)['\\\x22\\x60]" "$ROOT/frontend/src" "$ROOT/frontend/index.html" 2>/dev/null | sort -u | grep -E '(/api/|/auth/|workers\\.dev|pages\\.dev)' | head -n 120 || true
-echo "===== FRONTEND API CONTRACT: CALL SITES ====="
-grep -RInE --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' '(fetch\\(|Authorization|API_BASE|API_URL|VITE_.*(API|URL))' "$ROOT/frontend/src" "$ROOT/frontend/index.html" 2>/dev/null | cut -c1-500 | head -n 100 || true
 
-
-echo "===== FRONTEND SOURCE FILES ====="
-find "$ROOT/frontend/src" -maxdepth 5 -type f | sort | sed "s#^$ROOT/##" | head -n 160
-echo "===== DATA STORAGE AND CLIENT CALLS ====="
-grep -RInE --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' '(localStorage|sessionStorage|axios|createClient|base44|fetch|request\\(|dataApi|DataApi|queryClient|VITE_|token|apiClient)' "$ROOT/frontend/src" 2>/dev/null | cut -c1-500 | head -n 180 || true
+echo "===== FRONTEND DATA CLIENT FILES ====="
+for SOURCE_FILE in "$ROOT/frontend/src/api/base44Client.js" "$ROOT/frontend/src/lib/api.js" "$ROOT/frontend/src/lib/AuthContext.jsx" "$ROOT/frontend/src/lib/BusinessContext.jsx"; do
+  if [[ -f "$SOURCE_FILE" ]]; then
+    echo "----- ${SOURCE_FILE#"$ROOT/"} -----"
+    sed -n '1,280p' "$SOURCE_FILE"
+  fi
+done
+echo "===== FRONTEND STORAGE / NETWORK REFERENCES ====="
+grep -RInE --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' 'localStorage|sessionStorage|axios|createClient|base44|fetch|request|api|token|Authorization|VITE_' "$ROOT/frontend/src" 2>/dev/null | cut -c1-400 | head -n 180 || true
 
 cd "$ROOT/frontend"
 echo "Installing V2 frontend dependencies..."
