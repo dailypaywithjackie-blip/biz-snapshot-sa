@@ -13,23 +13,6 @@
  */
 
 const ALLOWED_ORIGIN = "https://dailypaywithjackie-blip.github.io";
-const PAGES_PROJECT_HOST = "biz-snapshot-sa-v2.pages.dev";
-
-function isAllowedOrigin(origin) {
-  if (!origin) return true;
-  if (origin === ALLOWED_ORIGIN || origin === `https://${PAGES_PROJECT_HOST}`) return true;
-
-  try {
-    const url = new URL(origin);
-    if (url.protocol !== "https:") return false;
-    const suffix = `.${PAGES_PROJECT_HOST}`;
-    if (!url.hostname.toLowerCase().endsWith(suffix)) return false;
-    const previewName = url.hostname.slice(0, -suffix.length);
-    return /^[a-z0-9-]+$/i.test(previewName);
-  } catch {
-    return false;
-  }
-}
 const EMAIL_FROM = "Biz Snapshot SA <admin@dailypaywithjackie.com>";
 const EMAIL_REPLY_TO = "admin@dailypaywithjackie.com";
 const OTP_TTL_MINUTES = 10;
@@ -48,9 +31,17 @@ function json(data, status = 200, headers = {}) {
 
 function corsHeaders(request) {
   const origin = request.headers.get("Origin");
-  const allowed = isAllowedOrigin(origin);
+  const isPagesPreview =
+    typeof origin === "string" &&
+    /^https:\/\/[a-z0-9-]+\.biz-snapshot-sa-v2\.pages\.dev$/i.test(origin);
+  const allowed =
+    !origin ||
+    origin === ALLOWED_ORIGIN ||
+    origin === "https://biz-snapshot-sa-v2.pages.dev" ||
+    isPagesPreview;
+
   return {
-    ...(allowed && origin ? { "Access-Control-Allow-Origin": origin } : {}),
+    ...(origin && allowed ? { "Access-Control-Allow-Origin": origin } : {}),
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
