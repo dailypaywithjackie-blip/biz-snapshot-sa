@@ -31,9 +31,9 @@ The separate `biz-snapshot-v2-auth` Worker was manually updated and deployed in 
 ## Not yet signed off for customer launch
 
 - End-to-end API and D1 tests for every entity, multiple-business isolation, account type values and supplier/customer partial-payment flows. The detailed matrix is in `DATA_API_ACCEPTANCE_CHECKLIST.md`.
-- The live `biz-snapshot-v2-api` Worker source must be captured from Cloudflare and reviewed/version-controlled before changes to endpoint or D1 mappings. The source is not presently stored in this repository.
-- Actual live D1 schema review, backup and any needed additive migration. No production data migration has been run. Important: the checked-in `schema/V2_DATABASE_SCHEMA.sql` and migration files do not yet describe all the column names used by the deployed Data API Worker (for example, `account_name`, `transaction_type`, and the current TaxYear/TaxBracket fields). The Worker header refers to migration 0003, but no migration 0003 file is currently in this branch. Do not run any migration until the exact `biz-snapshot-data` schema is inventoried read-only and reconciled.
-- Split details use a versioned JSON envelope in `transactions.note`; normalized `transaction_splits` persistence is not wired up.
+- The live `biz-snapshot-v2-api` Worker source was supplied, saved at `reference/api/biz-snapshot-v2-api-worker.js`, and passed `node --check`.
+- Read-only D1 inventory screenshots have now been received and documented in `LIVE_D1_SCHEMA_REVIEW_2026-12-09.md`. The live D1 layout matches the captured Data API's main entity mappings. However, the checked-in `schema/V2_DATABASE_SCHEMA.sql` and migrations 001/002 do not represent the live schema exactly, and the deployed Worker header refers to migration 0003 which is missing from this branch. Do not run any migration until the compact column/foreign-key inventory and a backup are complete.
+- Split details use a versioned JSON envelope in `transactions.note`; normalized `transaction_splits` persistence is not wired up. The live table exists, but the captured DDL does not contain `business_id` or `classification`, so a reviewed additive migration is needed before wiring it up.
 - SARS values are a fixed 2027 table and require a reviewed annual update; they do not automatically synchronize with SARS.
 - Full V1 data export/import, R2 receipt storage, OCR, bank reconciliation, PDF/Excel/ZIP exports, backup/restore, and purchase entitlement/device acceptance tests remain outstanding.
 
