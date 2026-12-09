@@ -519,3 +519,42 @@ Confirmed behaviour:
 - It also does not run when an existing active device row is updated; the visible Worker only updates last_seen_at and device_label for already active devices.
 - Do not delete this trigger or treat it as the only entitlement check. Protected sessions/API calls must independently re-check the current entitlement. The trigger protects new-device INSERTs only.
 - The phrase "Maximum three devices reached" is a static message even though the limit is configurable; improve the user-facing Worker error translation to use a generic device-limit message or include the actual limit safely.
+
+
+## Legacy license and payment Worker review — source supplied 2026-12-09
+
+Source reviewed: user-supplied complete Worker code for the separate `biz-snapshot-license` service. The file uses `env.DB` and the legacy tables `licenses` and `paypal_transactions`, whose definitions match the tables visible in the user's `biz-snapshot-licenses` D1 console screenshots.
+
+### Confirmed legacy routes and behaviour
+- GET `/`: basic service health response.
+- POST `/activate`: accepts customer email and raw deviceId, returns success when that email/device pair is already associated, otherwise claims one unused legacy `licenses` row for that email by setting `device_id` and `activated_at`. The conditional UPDATE checks the purchase is still unused; this protects a purchase from two concurrent device claims.
+- POST `/verify`: considers a device activated if any legacy `licenses` row contains the submitted raw `device_id`. No email or authenticated user is required for the lookup.
+- POST `/systeme-webhook`: parses a payload, tries several email field paths, and inserts a new legacy `licenses` row with a random purchase key if an email is found.
+- POST `/paypal-ipn`: forwards the raw IPN message to PayPal's IPN verification endpoint and proceeds only when the returned status is `VERIFIED`. It then checks Completed payment status, transaction ID, buyer email, one hard-coded receiver address, and exactly USD 47.00; it checks `paypal_transactions` for an existing transaction and batches insertion of the transaction record and legacy license row.
+- CORS in this legacy Worker only allows `https://dailypaywithjackie-blip.github.io`; it does not include the Base44 app origin. The V2 auth Worker has a separate allowlist and should not be confused with this legacy Worker.
+
+### Critical gap: legacy sales do not create V2 entitlements
+- This Worker writes only to legacy `licenses` and `paypal_transactions`. It does not insert into `v2_entitlements`.
+- The V2 OTP Worker reads `v2_entitlements` through its `LICENSES` binding to decide if an email may request or verify an OTP. Therefore a paid sale processed only by this legacy Worker will not automatically grant V2 OTP access.
+- Keep the legacy and V2 structures separate during the transition. Define one deliberate, idempotent bridge so a verified sale creates one V2 entitlement with normalized customer email, source, external order reference, purchase date and device limit. Do not rely on a browser call or the legacy `licenses` row as an OTP entitlement.
+- For PayPal, use the verified PayPal transaction ID as an external order/idempotency reference in V2, preserving the unique index on non-null `external_order_id`. The V2 entitlement insert and legacy payment idempotency record need robust retry/reconciliation semantics; they may be in different worker code paths or separate D1 operations, so do not assume cross-database atomicity.
+- For Systeme.io, the current source has no visible signature, shared-secret, authorization-header or token validation before creating a licence. If the endpoint is reachable, a party who knows its URL could submit an arbitrary email and create a legacy licence. Before using it to create V2 entitlements, add provider-supported webhook authentication/signature verification or a strong secret token in the request, rate limiting, payload validation, and safe idempotency. Confirm Systeme.io's available webhook security mechanism before choosing an implementation.
+- The Systeme handler logs the entire received payload and then logs the buyer email and generated purchase key. This may expose personal data and unnecessary identifiers in Worker logs. Replace full-payload logging with minimal, redacted event metadata; never log secrets or raw payment payloads.
+- Both legacy handlers return/log raw error strings in some failure paths. Avoid exposing raw internal exception messages to callers or logs; return generic errors and log a safe correlation ID.
+- The PayPal handler hard-codes the allowed amount to exactly USD 47.00. Any valid Completed payment at a different amount or currency will be ignored. Confirm the current live checkout price(s) and intentionally support each approved product/price/currency rather than accidentally blocking later price changes. The code also hard-codes one receiver account, which must be confirmed against the actual PayPal receiving account before any change.
+- PayPal verification is a positive control worth preserving: do not create an entitlement unless the provider verification says VERIFIED and the transaction meets the agreed recipient, status, amount and currency rules. Preserve transaction de-duplication. Ensure retries after a partial failure can safely complete entitlement creation without granting duplicate purchases.
+- Legacy `/activate` and `/verify` operate on raw device IDs and the old one-purchase/one-device schema. They are not substitutes for the V2 entitlement/device flow, which hashes device IDs, tracks multiple devices with a configurable limit, and checks active entitlements. Do not expose the legacy activation route as the V2 login mechanism.
+- The legacy Worker returns JSON errors that can include `String(error)` in `/activate` and `/systeme-webhook`; avoid reflecting implementation or database errors to the public caller.
+
+### Migration / cutover recommendation
+- Do not delete or repurpose legacy `licenses` or `paypal_transactions` during transition; the legacy frontend may still rely on them.
+- Preserve the existing verified PayPal IPN flow while adding the V2 entitlement grant in a controlled, idempotent manner. For Systeme.io, do not bridge into V2 until the webhook origin is authenticated.
+- Build a reconciliation report comparing verified payment transaction IDs/emails with V2 `external_order_id` / entitlement emails so missed or duplicate grants can be detected and corrected by an admin.
+- Define a source mapping for `paypal`, `systeme` and `manual` grants; manual grants must be explicitly admin-authorized and audited, not represented as provider-verified payments.
+- Do not deploy a modified legacy Worker or change live payment settings until the new entitlement bridge has been tested with staging data, duplicate deliveries, retries, wrong amounts, wrong receiver, incomplete payments, spoofed Systeme requests, and partial failure recovery.
+
+### Status and unresolved facts
+- Review is based on the supplied Worker source, not a live read of deployed Worker configuration, secrets, webhook settings or real transactions.
+- The current live Systeme.io webhook authentication settings and any request signing support have not been inspected. The code itself contains no visible verification.
+- The currently active checkout price(s) were not verified by this Worker review; the supplied PayPal code accepts USD 47 only.
+- No file has been changed in Cloudflare, and no Worker code has been deployed or edited. This review was added to the V2 integration planning document only.
