@@ -160,3 +160,26 @@ The owner ran the combined read-only integrity query against `biz-snapshot-data`
 | Split amounts differ from original transaction | 0 |
 
 This confirms the existing stored rows pass these five consistency checks at the time of the query. It does not yet prove that new frontend payment flows, API authorization, business isolation, rollback paths, bank statement imports, or all entity CRUD operations pass end-to-end tests.
+
+
+## Business ownership and relationship integrity checks — 9 December 2026
+
+The owner ran the business-link integrity checks in two read-only queries because D1 rejected the nine-subquery version as exceeding the compound SELECT limit.
+
+All nine checks returned **0 issues**:
+
+| Check | Issues |
+|---|---:|
+| Bank accounts linked to wrong business owner | 0 |
+| Transactions linked to wrong business or account | 0 |
+| Customers linked to wrong business owner | 0 |
+| Invoices linked to wrong customer business | 0 |
+| Customer payments linked to wrong invoice or transaction | 0 |
+| Supplier bills linked to wrong supplier business | 0 |
+| Supplier payments linked to wrong bill or transaction | 0 |
+| Reserve payments linked to wrong business | 0 |
+| Settings linked to wrong business | 0 |
+
+Together with the previous five payment and split consistency checks, all fourteen read-only integrity counts returned zero at the time of testing.
+
+This is a check of existing stored relationships. It does not prove that all API access-control attempts or new writes are isolated correctly; those still require authenticated end-to-end tests with at least two test businesses and preferably two separate test users.
