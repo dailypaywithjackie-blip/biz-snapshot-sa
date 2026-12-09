@@ -12,7 +12,9 @@ Feature branch: v2-feature-additions-2026-12-09
 - Dashboard shows the next ten financial year ends based on the selected business's financial-year start month.
 - Customer Outstanding includes invoice total, paid amount, balance, due date and overdue status. Payment records and the invoice paid total are reconciled for display.
 - Supplier Outstanding includes supplier bill, paid amount, balance, due date and overdue status. Partial payments create one linked bank transaction and a supplier payment record; bill status is updated to part-paid or paid.
-- SARS planning includes the 2027 individual brackets and rebates, salary/other income and PAYE offset, separate company/SBC estimate and VAT turnover threshold warning.
+- SARS planning is focused on sole proprietors/individuals: 2027 individual brackets and rebates, salary/other income and PAYE offset, plus ordinary income-tax and provisional-tax planning. The company-tax calculator has been removed.
+- SARS information panel explains the difference between VAT and Turnover Tax, the 2026 thresholds, Turnover Tax brackets and eligibility cautions. It is educational content only; the app does not prepare VAT reports, VAT reconciliations or VAT returns.
+- Customer invoices no longer offer a VAT percentage field or add VAT. New invoices save with zero VAT and a total equal to the line-item subtotal.
 - Giving / tithe planning now uses the same split-aware business income, fees and business expense totals as the dashboard.
 
 ## Confirmed in the existing Cloudflare Data Worker
