@@ -14,12 +14,15 @@ export function ReportsPage(){
  const [paying,setPaying]=useState("");const [payment,setPayment]=useState({amount:"",date:now.toISOString().slice(0,10),account_id:"",reference:""});
  const txQ=useQuery({queryKey:["report-transactions",id,from,to],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filter({business_id:id,date:{$gte:from,$lte:to}},"date")});
  const invoicesQ=useQuery({queryKey:["report-invoices",id],enabled:Boolean(id),queryFn:()=>base44.entities.Invoice.filter({business_id:id},"-issue_date")});
+ const customerPaymentsQ=useQuery({queryKey:["report-customer-payments",id],enabled:Boolean(id),queryFn:()=>base44.entities.Payment.filter({business_id:id})});
  const suppliersQ=useQuery({queryKey:["report-suppliers",id],enabled:Boolean(id),queryFn:()=>base44.entities.Supplier.filter({business_id:id},"name")});
  const billsQ=useQuery({queryKey:["report-supplier-bills",id],enabled:Boolean(id),queryFn:()=>base44.entities.SupplierBill.filter({business_id:id},"-issue_date")});
  const paymentsQ=useQuery({queryKey:["report-supplier-payments",id],enabled:Boolean(id),queryFn:()=>base44.entities.SupplierBillPayment.filter({business_id:id})});
  const accountsQ=useQuery({queryKey:["report-accounts",id],enabled:Boolean(id),queryFn:()=>base44.entities.Account.filter({business_id:id},"name")});
  const transactions=txQ.data||[];const suppliers=suppliersQ.data||[];const supplierNames=useMemo(()=>new Map(suppliers.map(x=>[x.id,x.name])),[suppliers]);
- const customersOutstanding=(invoicesQ.data||[]).filter(x=>!["paid","draft","cancelled"].includes(x.status)&&outstanding(x)>0);
+ const customerPayments=customerPaymentsQ.data||[];
+ const customerPaidByInvoice=new Map();for(const payment of customerPayments){customerPaidByInvoice.set(payment.invoice_id,(customerPaidByInvoice.get(payment.invoice_id)||0)+Number(payment.amount||0));}
+ const customersOutstanding=(invoicesQ.data||[]).map(invoice=>{const paid=Math.max(Number(invoice.amount_paid||0),customerPaidByInvoice.get(invoice.id)||0);return {...invoice,paid,remaining:Math.max(0,Number(invoice.total||0)-paid)};}).filter(x=>!["paid","draft","cancelled"].includes(x.status)&&x.remaining>0);
  const payments=paymentsQ.data||[];
  const supplierBills=(billsQ.data||[]).map(x=>{const paid=payments.filter(p=>p.bill_id===x.id).reduce((s,p)=>s+Number(p.amount||0),0);return {...x,paid,remaining:Math.max(0,Number(x.total||0)-paid)};}).filter(x=>!["paid","cancelled"].includes(x.status)&&x.remaining>0);
  const {income,fees}=businessIncomeAndFees(transactions);const costs=expenseTotals(transactions).business;
@@ -33,8 +36,16 @@ export function ReportsPage(){
   const amount=Math.round(Number(payment.amount)*100)/100;if(!(amount>0)||amount>row.remaining+0.001)throw new Error("Die betaling moet groter as nul wees en mag nie die uitstaande bedrag oorskry nie.");
   if(!payment.account_id)throw new Error("Kies die rekening waaruit jy betaal het.");
   const tx=await base44.entities.Transaction.create({business_id:id,account_id:payment.account_id,direction:"out",date:payment.date,description:"Betaling van verskafferfaktuur "+row.bill_number,party:supplierNames.get(row.supplier_id)||"Verskaffer",category:"Supplier payment",expense_type:"business",amount,fees:0,currency:activeBusiness?.currency||"ZAR"});
-  try{await base44.entities.SupplierBillPayment.create({business_id:id,bill_id:row.id,supplier_id:row.supplier_id,transaction_id:tx.id,date:payment.date,amount,method:"EFT",account_id:payment.account_id,reference:payment.reference.trim()});}
-  catch(error){try{await base44.entities.Transaction.delete(tx.id);}catch{}throw error;}
+  let paymentRow;
+  try{
+   paymentRow=await base44.entities.SupplierBillPayment.create({business_id:id,bill_id:row.id,supplier_id:row.supplier_id,transaction_id:tx.id,date:payment.date,amount,method:"EFT",account_id:payment.account_id,reference:payment.reference.trim()});
+   const nextPaid=row.paid+amount;const nextStatus=nextPaid+0.005>=Number(row.total||0)?"paid":"partially_paid";
+   await base44.entities.SupplierBill.update(row.id,{status:nextStatus});
+  }catch(error){
+   if(paymentRow?.id){try{await base44.entities.SupplierBillPayment.delete(paymentRow.id);}catch{}}
+   try{await base44.entities.Transaction.delete(tx.id);}catch{}
+   throw error;
+  }
  },onSuccess:async()=>{await qc.invalidateQueries();setPaying("");setPayment({amount:"",date:new Date().toISOString().slice(0,10),account_id:"",reference:""});}});
  function download(){
   const accounts=new Map((accountsQ.data||[]).map(a=>[a.id,a.name]));const header=["Date","Description","Category","Classification","Direction","Amount","Account"];
@@ -43,8 +54,8 @@ export function ReportsPage(){
   const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="biz-snapshot-"+from+"-to-"+to+".csv";a.click();URL.revokeObjectURL(url);
  }
  if(!activeBusiness)return <main className="page-wrap"><h1>Verslae</h1><p>Skep eers 'n besigheid.</p></main>;
- const loading=txQ.isLoading||invoicesQ.isLoading||suppliersQ.isLoading||billsQ.isLoading||paymentsQ.isLoading||accountsQ.isLoading;
- const error=[txQ.error,invoicesQ.error,suppliersQ.error,billsQ.error,paymentsQ.error,accountsQ.error].find(Boolean);
+ const loading=txQ.isLoading||invoicesQ.isLoading||customerPaymentsQ.isLoading||suppliersQ.isLoading||billsQ.isLoading||paymentsQ.isLoading||accountsQ.isLoading;
+ const error=[txQ.error,invoicesQ.error,customerPaymentsQ.error,suppliersQ.error,billsQ.error,paymentsQ.error,accountsQ.error].find(Boolean);
  return <main className="page-wrap">
   <header className="page-heading"><div><p className="eyebrow">VERSLAE</p><h1>Verslae en uitstaande lyste</h1><p className="muted">Sien wie jou nog moet betaal en watter verskaffers jy nog moet betaal.</p></div></header>
   <section className="panel"><div className="panel-heading"><h2>Finansiële verslag</h2><button className="primary-button" type="button" onClick={download} disabled={!transactions.length}>Laai CSV af</button></div>
@@ -56,9 +67,9 @@ export function ReportsPage(){
   <section className="panel"><div className="panel-heading"><div><h2>Customer Outstanding</h2><p className="muted">Kliënte wat nog geld aan jou besigheid skuld.</p></div><span className="count-pill">{customersOutstanding.length} fakture</span></div>
    {invoicesQ.isLoading?<p>Laai kliënte se uitstaande fakture…</p>:invoicesQ.error?<p className="error-note">{invoicesQ.error.message}</p>:!customersOutstanding.length?<p className="empty-state">Geen kliëntefakture is tans uitstaande nie.</p>:
     <div className="table-wrap"><table><thead><tr><th>Kliënt</th><th>Faktuur</th><th>Vervaldatum</th><th>Status</th><th>Faktuurbedrag</th><th>Betaal</th><th>Uitstaande</th></tr></thead><tbody>
-     {customersOutstanding.map(x=><tr key={x.id}><td>{x.customer_name||x.customer_id||"Kliënt"}</td><td>{x.number||x.invoice_number}</td><td>{x.due_date||"—"}</td><td>{overdue(x.due_date)?"Agterstallig":x.amount_paid>0?"Gedeeltelik betaal":"Onbetaal"}</td><td>{formatCurrency(x.total)}</td><td>{formatCurrency(x.amount_paid)}</td><td className="money">{formatCurrency(outstanding(x))}</td></tr>)}
+     {customersOutstanding.map(x=><tr key={x.id}><td>{x.customer_name||x.customer_id||"Kliënt"}</td><td>{x.number||x.invoice_number}</td><td>{x.due_date||"—"}</td><td>{overdue(x.due_date)?"Agterstallig":x.paid>0?"Gedeeltelik betaal":"Onbetaal"}</td><td>{formatCurrency(x.total)}</td><td>{formatCurrency(x.paid)}</td><td className="money">{formatCurrency(x.remaining)}</td></tr>)}
     </tbody></table></div>}
-   {!!customersOutstanding.length&&<p className="micro-note">Totale uitstaande kliëntebedrag: <strong>{formatCurrency(customersOutstanding.reduce((s,x)=>s+outstanding(x),0))}</strong>. Betalings verminder die faktuurbalans.</p>}
+   {!!customersOutstanding.length&&<p className="micro-note">Totale uitstaande kliëntebedrag: <strong>{formatCurrency(customersOutstanding.reduce((s,x)=>s+x.remaining,0))}</strong>. Betalings verminder die faktuurbalans.</p>}
   </section>
   <section className="panel"><div className="panel-heading"><div><h2>Supplier Outstanding</h2><p className="muted">Verskafferfakture wat die besigheid nog moet betaal.</p></div><span className="count-pill">{supplierBills.length} fakture</span></div>
    {billsQ.isLoading||paymentsQ.isLoading?<p>Laai verskafferfakture…</p>:billsQ.error||paymentsQ.error?<p className="error-note">{(billsQ.error||paymentsQ.error).message}</p>:!supplierBills.length?<p className="empty-state">Geen uitstaande verskafferfakture nie. Jy kan hulle hieronder vaslê.</p>:
