@@ -197,3 +197,21 @@ The owner ran the read-only invoice-status consistency check against `biz-snapsh
 Together with the five payment/split checks and nine business ownership/linkage checks above, all **16 read-only integrity counts returned zero** at the time of testing.
 
 This covers current stored records only. It does not replace tests of new creates/updates, API authorization, rollback, multi-business switching, or isolation between two separate user accounts.
+
+
+## Two-business preview isolation smoke test — 9 December 2026
+
+The owner created a second test business named `Biz Snapshot Isolation Test 2`, recorded a R100.00 income transaction, then switched between it and the original `Biz Snapshot Cloud Test`.
+
+Observed dashboard/account values:
+
+| Metric | Isolation Test 2 | Original business |
+|---|---:|---:|
+| Business income | R100.00 | R20,007.20 |
+| Business expenses | R0.00 | R19,950.00 |
+| Profit | R100.00 | R57.20 |
+| Main account balance | R100.00 | R57.20 |
+
+The screenshots show distinct totals and account balances for the two selected businesses. This is a successful **UI smoke test of dashboard/account separation**.
+
+Scope limitation: this does not yet establish complete API-level cross-business authorization, nor does it test every screen (transactions, customers, suppliers, invoices, bills, reports, SARS, giving, imports) under both business selections. A separate-user authorization test also remains outstanding.
