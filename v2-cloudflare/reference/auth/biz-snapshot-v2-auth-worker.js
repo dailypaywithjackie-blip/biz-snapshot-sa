@@ -237,25 +237,31 @@ async function verifyOtp(request, env, headers) {
   `).bind(entitlement.id, deviceHash).first();
 
   try {
-    if (device && device.revoked_at) {
+    if (device && !device.revoked_at) {
+      // A device already registered to this purchase can continue to sign in.
+      await env.LICENSES.prepare(`UPDATE v2_devices SET last_seen_at = ?, device_label = ? WHERE id = ?`)
+        .bind(now, deviceLabel, device.id).run();
+    } else {
+      // Enforce the purchased device limit for BOTH new devices and reactivated devices.
       const activeCount = await env.LICENSES.prepare(`
         SELECT COUNT(*) AS total FROM v2_devices
         WHERE entitlement_id = ? AND revoked_at IS NULL
       `).bind(entitlement.id).first();
-      if (Number(activeCount?.total || 0) >= Number(entitlement.device_limit || 3)) {
+      const deviceLimit = Number(entitlement.device_limit || 3);
+      if (Number(activeCount?.total || 0) >= deviceLimit) {
         return json({ ok: false, error: "All device slots are in use. Remove an old device before signing in here." }, 403, headers);
       }
-      await env.LICENSES.prepare(`
-        UPDATE v2_devices SET revoked_at = NULL, device_label = ?, last_seen_at = ? WHERE id = ?
-      `).bind(deviceLabel, now, device.id).run();
-    } else if (device) {
-      await env.LICENSES.prepare(`UPDATE v2_devices SET last_seen_at = ?, device_label = ? WHERE id = ?`)
-        .bind(now, deviceLabel, device.id).run();
-    } else {
-      await env.LICENSES.prepare(`
-        INSERT INTO v2_devices (id, entitlement_id, device_id_hash, device_label, created_at, last_seen_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).bind(crypto.randomUUID(), entitlement.id, deviceHash, deviceLabel, now, now).run();
+
+      if (device) {
+        await env.LICENSES.prepare(`
+          UPDATE v2_devices SET revoked_at = NULL, device_label = ?, last_seen_at = ? WHERE id = ?
+        `).bind(deviceLabel, now, device.id).run();
+      } else {
+        await env.LICENSES.prepare(`
+          INSERT INTO v2_devices (id, entitlement_id, device_id_hash, device_label, created_at, last_seen_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).bind(crypto.randomUUID(), entitlement.id, deviceHash, deviceLabel, now, now).run();
+      }
     }
   } catch (error) {
     const message = String(error?.message || error);
