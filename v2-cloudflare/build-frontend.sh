@@ -43,6 +43,12 @@ grep -RhoE "['\\\x22\\x60](/[^'\\\x22\\x60 ]+|https?://[^'\\\x22\\x60 ]+)['\\\x2
 echo "===== FRONTEND API CONTRACT: CALL SITES ====="
 grep -RInE --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' '(fetch\\(|Authorization|API_BASE|API_URL|VITE_.*(API|URL))' "$ROOT/frontend/src" "$ROOT/frontend/index.html" 2>/dev/null | cut -c1-500 | head -n 100 || true
 
+
+echo "===== FRONTEND SOURCE FILES ====="
+find "$ROOT/frontend/src" -maxdepth 5 -type f | sort | sed "s#^$ROOT/##" | head -n 160
+echo "===== DATA STORAGE AND CLIENT CALLS ====="
+grep -RInE --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' '(localStorage|sessionStorage|axios|createClient|base44|fetch|request\\(|dataApi|DataApi|queryClient|VITE_|token|apiClient)' "$ROOT/frontend/src" 2>/dev/null | cut -c1-500 | head -n 180 || true
+
 cd "$ROOT/frontend"
 echo "Installing V2 frontend dependencies..."
 npm install
