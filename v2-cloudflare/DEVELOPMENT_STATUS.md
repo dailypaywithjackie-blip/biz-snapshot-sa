@@ -10,7 +10,9 @@ V1 remains on `main`. The current V2 changes are isolated on `v2-feature-additio
 - Bank, cash, savings, investment, PayPal, credit and other account types.
 - Ten financial-year-end dates on the dashboard.
 - Customer Outstanding and Supplier Outstanding with paid, remaining, due-date and overdue information; partial payment capture and supplier bill status update.
-- SARS 2027 individual estimate with salary, other income and PAYE, plus company/SBC and VAT planning sections.
+- SARS 2027 individual estimate with salary, other income and PAYE for sole proprietors/individuals. Company-tax planning removed.
+- Educational SARS panel for Turnover Tax versus VAT, 2026 thresholds/rates and eligibility notes; no VAT reports, reconciliations or VAT returns.
+- Customer invoice capture no longer adds VAT or displays a VAT percentage field; new invoices save with 0% VAT.
 
 ## Build and preview
 
