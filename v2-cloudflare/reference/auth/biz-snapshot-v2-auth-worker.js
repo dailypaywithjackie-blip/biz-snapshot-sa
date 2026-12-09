@@ -21,22 +21,11 @@ function isAllowedOrigin(origin) {
 
   try {
     const url = new URL(origin);
-    return url.protocol === "https:" &&
-      new RegExp(`^[a-z0-9-]+\\.${PAGES_PROJECT_HOST.replaceAll(".", "\\\\.")}/**
- * Biz Snapshot V2 authentication Worker
- * Passwordless email OTP authentication. No customer passwords are used.
- * Required Cloudflare bindings:
- *   DB       -> biz-snapshot-data
- *   LICENSES -> biz-snapshot-licenses
- * Required secrets:
- *   RESEND_API_KEY
- *   AUTH_PEPPER
- *
- * This Worker deliberately does NOT create purchase entitlements.
- * Those must be created only by the verified PayPal payment handler.
- */
-
-, "i").test(url.hostname);
+    if (url.protocol !== "https:") return false;
+    const suffix = `.${PAGES_PROJECT_HOST}`;
+    if (!url.hostname.toLowerCase().endsWith(suffix)) return false;
+    const previewName = url.hostname.slice(0, -suffix.length);
+    return /^[a-z0-9-]+$/i.test(previewName);
   } catch {
     return false;
   }
