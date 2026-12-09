@@ -301,3 +301,9 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - This confirms the active production Worker is reachable and the health route is responding. The prior 1031 `Invalid Workers Preview configuration` response came from the editor's HTTP Preview panel and is not evidence that the production Worker root is down.
 - The user had earlier confirmed receipt of an OTP email after entering the actual licensed purchase email, so OTP email delivery has been observed working at least once. The later 1031 response prevented that subsequent preview-based request from reaching the Worker route.
 - Continue testing OTP verification only through a real request path to the production Worker; do not rely on the editor Preview panel while it returns Error 1031. Avoid requesting repeated codes unnecessarily because OTP requests are rate-limited (3 per 15 minutes) and previous codes are invalidated when a new one is requested.
+
+## License support helper — src/lib/license.js
+
+- The supplied Base44 `src/lib/license.js` file contains only `SUPPORT_EMAIL = "dailypaywithjackie@gmail.com"`.
+- It does not implement entitlement lookup, licence activation, licence status validation, or auth. Those remain in the Cloudflare licensing/OTP Worker and its separate LICENSES D1 binding.
+- Preserve this support contact in the passwordless login and licence-blocked screens. No database migration is required for this constant.
