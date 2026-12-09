@@ -13,6 +13,34 @@
  */
 
 const ALLOWED_ORIGIN = "https://dailypaywithjackie-blip.github.io";
+const PAGES_PROJECT_HOST = "biz-snapshot-sa-v2.pages.dev";
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  if (origin === ALLOWED_ORIGIN || origin === `https://${PAGES_PROJECT_HOST}`) return true;
+
+  try {
+    const url = new URL(origin);
+    return url.protocol === "https:" &&
+      new RegExp(`^[a-z0-9-]+\\.${PAGES_PROJECT_HOST.replaceAll(".", "\\\\.")}/**
+ * Biz Snapshot V2 authentication Worker
+ * Passwordless email OTP authentication. No customer passwords are used.
+ * Required Cloudflare bindings:
+ *   DB       -> biz-snapshot-data
+ *   LICENSES -> biz-snapshot-licenses
+ * Required secrets:
+ *   RESEND_API_KEY
+ *   AUTH_PEPPER
+ *
+ * This Worker deliberately does NOT create purchase entitlements.
+ * Those must be created only by the verified PayPal payment handler.
+ */
+
+, "i").test(url.hostname);
+  } catch {
+    return false;
+  }
+}
 const EMAIL_FROM = "Biz Snapshot SA <admin@dailypaywithjackie.com>";
 const EMAIL_REPLY_TO = "admin@dailypaywithjackie.com";
 const OTP_TTL_MINUTES = 10;
@@ -31,9 +59,9 @@ function json(data, status = 200, headers = {}) {
 
 function corsHeaders(request) {
   const origin = request.headers.get("Origin");
-  const allowed = !origin || origin === ALLOWED_ORIGIN;
+  const allowed = isAllowedOrigin(origin);
   return {
-    "Access-Control-Allow-Origin": allowed ? (origin || ALLOWED_ORIGIN) : ALLOWED_ORIGIN,
+    ...(allowed && origin ? { "Access-Control-Allow-Origin": origin } : {}),
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
