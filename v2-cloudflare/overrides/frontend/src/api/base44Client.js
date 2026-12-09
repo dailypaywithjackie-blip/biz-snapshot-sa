@@ -21,7 +21,11 @@ export const base44 = {
   requestLoginCode:async email=>authRequest("/auth/request-otp",{method:"POST",body:{email}}),
   verifyLoginCode:async(email,code)=>{const result=await authRequest("/auth/verify-otp",{method:"POST",body:{email,code,deviceId:getDeviceId(),deviceLabel:navigator.userAgent.slice(0,100)||"Browser"}});setSessionToken(result.token);return result;},
   listDevices:async()=>authRequest("/auth/devices/list",{method:"POST",token:getSessionToken(),body:{deviceId:getDeviceId()}}),
-  revokeDevice:async deviceRecordId=>authRequest("/auth/devices/revoke",{method:"POST",token:getSessionToken(),body:{deviceRecordId,deviceId:getDeviceId()}}),
+  revokeDevice:async deviceRecordId=>{
+   const result=await authRequest("/auth/devices/revoke",{method:"POST",token:getSessionToken(),body:{deviceRecordId,deviceId:getDeviceId()}});
+   setSessionToken("");
+   return result;
+  },
  },
  integrations:{Core:{async CreateFileSignedUrl(){throw new Error("Receipt file downloads are being moved to secure Cloudflare R2 storage.");}}},
 };
