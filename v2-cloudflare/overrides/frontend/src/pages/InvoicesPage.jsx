@@ -140,7 +140,7 @@ export function InvoicesPage() {
           invoice_id: invoice.id,
           transaction_id: transaction?.id || null,
           account_id: accountId,
-          paid_date: payment.date,
+          date: payment.date,
           amount,
           method: payment.method,
           reference: payment.reference.trim(),
