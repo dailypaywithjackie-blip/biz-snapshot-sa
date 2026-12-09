@@ -313,3 +313,11 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - The supplied file contains only the support-email constant `dailypaywithjackie@gmail.com`. It has no entitlement or licence validation logic.
 - This means the Base44 React app's licence enforcement is elsewhere (likely LicenseGate / LicenseBlocked components and AuthGate, with the Cloudflare Worker enforcing V2 entitlements).
 - Keep the support address in the OTP and licence-blocked UI. Inspect `src/components/licenses/LicenseGate.jsx` and `LicenseBlocked.jsx` next to understand the frontend licence gate and error states.
+
+## Frontend license gate — src/components/licenses/LicenseGate.jsx
+
+- LicenseGate waits for Base44 AuthContext to finish loading, then calls a server function `checkLicense()` on each app open before rendering any page or data.
+- While checking, it shows a full-screen loading state. If `active` is false, it renders `LicenseBlocked` with the email and a retry action. If active, it renders the protected children.
+- The catch path currently converts ANY checkLicense exception (including a temporary network/server outage) into `active: false` with `failed: true`, then renders LicenseBlocked. This conflates inactive entitlement with an unavailable license service. V2 should distinguish `inactive/revoked` from `network/5xx`, show an outage/retry state for transient errors, and never mislabel a paid user as unlicensed because the Worker is temporarily unavailable.
+- The source of truth for the original licence check is `src/lib/license-fns.js` (server-side Base44 function), not `src/lib/license.js`. Inspect that function and LicenseBlocked before replacing the frontend gate.
+- With V2, the Cloudflare Auth Worker / financial API must enforce current entitlement server-side on every protected request. The React gate is UX only; it must never be the security boundary. It may call `/auth/me` for current trusted state and show LicenseBlocked when entitlement is genuinely inactive.
