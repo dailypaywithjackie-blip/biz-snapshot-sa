@@ -396,3 +396,15 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - The API must independently verify a live Bearer session and database-derived `admin` role. Never trust the page's role check or any client-supplied role. Repeated submissions should be idempotent or return a clear duplicate message rather than creating multiple active licences.
 - The supplied form has no explicit confirmation step and no separate field for purchase date, price, currency, or payment evidence; those details are not captured by this component. Do not infer that the form validates payment—manual granting is an owner action and must be logged as such.
 - Status: the create-form UI contract and current Base44 server-function behaviour have been documented. No Cloudflare admin-grant endpoint or V2 React form has been implemented or deployed.
+
+
+## Webhook audit log panel — components/licenses/WebhookLogList.jsx
+
+- The panel calls `adminListWebhookLogs()` once on mount and displays the returned items in the order provided by the server. The previously inspected Base44 server function returns the latest 25 WebhookLog records.
+- Each row displays the email (or "(geen e-pos)"), a localized display of `created_date`, the action, the result, and an optional message. The section explicitly tells the owner that the list contains calls from the payment system and that the secret token is never logged.
+- The component has loading, error and empty states. It does not include manual refresh, pagination, filtering, or a visible limit indicator. If the initial fetch fails, the error remains until a remount; there is no retry control on this component.
+- `toLocaleString("af-ZA")` formats according to the browser's locale and local timezone; it does not explicitly force `Africa/Johannesburg`. V2 can set the timezone explicitly if consistent South African timestamps are required.
+- Security requirement: the admin-only route is not sufficient protection. `adminListWebhookLogs` must independently validate the live bearer session and database-derived admin role. Return only safe audit fields and a bounded page of results; never include webhook secrets, OTP values, session tokens, authorization headers, raw payment payloads containing personal/financial data, or other credentials.
+- V2 audit parity should include verified payment webhook events and manual admin entitlement grants, disables, reactivations and email changes. Each event should include a timestamp, action, outcome, normalized target email, safe reference/correlation ID, and actor (system/payment provider or authenticated admin). Record failures safely without exposing secrets. Retain the user's promise that the secret token is never logged.
+- Do not assume the Base44 WebhookLog records are already available in the Cloudflare licensing database. The current OTP Worker/admin API does not yet provide this admin listing endpoint, and there is no confirmed migration or synchronization of historical Base44 WebhookLog entries.
+- Status: the supplied log-panel UI has been reviewed and documented. No V2 webhook-log UI or admin endpoint has been implemented or deployed.
