@@ -478,3 +478,44 @@ Implications:
 - Application-level checks in the Worker are still useful for friendly messages, but the D1 trigger remains an important race-condition safeguard. The actual trigger SQL must be read in full to confirm whether it checks entitlement activity and the exact maximum count/error behaviour.
 - The unique order index means a non-null PayPal external order ID cannot be attached to multiple entitlements; preserve that idempotency protection in purchase processing and manual-grant design.
 - These findings are based on visible screenshot rows only. They do not prove the absence of additional indexes/triggers or confirm every SQL body in full.
+
+
+## Complete licensing D1 device-limit trigger — Cloudflare console screenshot supplied 2026-12-09
+
+The full trigger SQL is now visible:
+
+```sql
+CREATE TRIGGER v2_max_three_devices
+BEFORE INSERT ON v2_devices
+WHEN NEW.revoked_at IS NULL
+BEGIN
+  SELECT CASE
+    WHEN NOT EXISTS (
+      SELECT 1 FROM v2_entitlements
+      WHERE id = NEW.entitlement_id AND status = 'active'
+    )
+    THEN RAISE(ABORT, 'No active entitlement')
+  END;
+  SELECT CASE
+    WHEN (
+      SELECT COUNT(*) FROM v2_devices
+      WHERE entitlement_id = NEW.entitlement_id
+        AND revoked_at IS NULL
+    ) >= (
+      SELECT device_limit FROM v2_entitlements
+      WHERE id = NEW.entitlement_id
+    )
+    THEN RAISE(ABORT, 'Maximum three devices reached')
+  END;
+END;
+```
+
+Confirmed behaviour:
+- It runs BEFORE INSERT on `v2_devices`, only when the new row is active (`NEW.revoked_at IS NULL`).
+- It refuses insertion if no matching active entitlement exists, with error `No active entitlement`.
+- It counts all current non-revoked devices for that entitlement and refuses insertion once the count is greater than or equal to that entitlement's own `device_limit`.
+- It therefore enforces the configured limit stored per entitlement, not a hard-coded constant of three, despite the trigger name and error string.
+- It does not run on UPDATE. The current Worker has a path that changes an existing revoked device back to active using UPDATE; this trigger will not protect that reactivation path. Before enabling reactivation, the Worker must perform an atomic/serialized capacity check or the schema must gain an equivalent BEFORE UPDATE trigger (after checking existing constraints and safe rollback).
+- It also does not run when an existing active device row is updated; the visible Worker only updates last_seen_at and device_label for already active devices.
+- Do not delete this trigger or treat it as the only entitlement check. Protected sessions/API calls must independently re-check the current entitlement. The trigger protects new-device INSERTs only.
+- The phrase "Maximum three devices reached" is a static message even though the limit is configurable; improve the user-facing Worker error translation to use a generic device-limit message or include the actual limit safely.
