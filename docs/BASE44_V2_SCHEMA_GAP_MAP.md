@@ -460,3 +460,21 @@ Implications:
 - The V2 device table is already linked to entitlements and supports revocation timestamps. Admin disable/email-change policy should revoke sessions in the app DB and decide whether devices remain registered or are marked revoked; do not delete the entitlement and cascade-delete device history.
 - The PayPal transaction table should remain the trusted purchase/idempotency record; manual admin grants should have an explicit source/audit marker and must not impersonate a verified PayPal event.
 - This is a screenshot-based confirmation of the visible table definitions, not a live programmatic read of every D1 index, trigger, row, or production record. The complete source text for any definition clipped in the screenshot has not been independently checked. Do not apply schema changes or deploy from this evidence alone.
+
+
+## Licensing D1 indexes and trigger — Cloudflare console screenshots supplied 2026-12-09
+
+The user queried `sqlite_master` for indexes and triggers on `licenses`, `paypal_transactions`, `v2_entitlements`, and `v2_devices`. The screenshots visibly confirm:
+
+- Legacy `licenses` has SQLite autoindexes `sqlite_autoindex_licenses_1` and `sqlite_autoindex_licenses_2`, consistent with its UNIQUE constraints on `purchase_key` and `device_id` from the table definition.
+- `paypal_transactions` has `sqlite_autoindex_paypal_transactions_1`, consistent with `transaction_id` primary key.
+- `v2_devices` has explicit index `idx_v2_devices_entitlement` on `v2_devices(entitlement_id)`, plus `sqlite_autoindex_v2_devices_1` and `sqlite_autoindex_v2_devices_2`, consistent with its primary key and UNIQUE (`entitlement_id`, `device_id_hash`) constraint.
+- The screenshot shows trigger `v2_max_three_devices` on `v2_devices`, defined as a BEFORE INSERT trigger that only begins when `NEW.revoked_at IS NULL`. The visible part includes a check against `v2_entitlements`; the remaining SQL is clipped and must be fetched before relying on exact trigger behaviour.
+- `v2_entitlements` has unique index `idx_v2_entitlements_order` on `external_order_id` where `external_order_id IS NOT NULL`, plus autoindexes `sqlite_autoindex_v2_entitlements_1` and `sqlite_autoindex_v2_entitlements_2`, consistent with its primary key and unique case-insensitive customer email constraints.
+- No other trigger is visible in the screenshots. Because the screenshots may be scrolled and clipped, do not claim there are no other triggers; request a complete trigger-only query.
+
+Implications:
+- Device-limit enforcement is already present at the database layer for at least INSERT operations that create a non-revoked device. Do not remove or bypass `v2_max_three_devices` when adding admin APIs.
+- Application-level checks in the Worker are still useful for friendly messages, but the D1 trigger remains an important race-condition safeguard. The actual trigger SQL must be read in full to confirm whether it checks entitlement activity and the exact maximum count/error behaviour.
+- The unique order index means a non-null PayPal external order ID cannot be attached to multiple entitlements; preserve that idempotency protection in purchase processing and manual-grant design.
+- These findings are based on visible screenshot rows only. They do not prove the absence of additional indexes/triggers or confirm every SQL body in full.
