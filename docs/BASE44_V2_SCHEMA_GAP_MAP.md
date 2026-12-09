@@ -294,3 +294,10 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - The user confirmed that the OTP email arrived after calling POST /auth/request-otp with the actual licensed purchase email address (not the example placeholder).
 - This verifies that the production OTP Worker can deliver the OTP email for this licensed account. It does not yet prove /auth/verify-otp, session creation, /auth/me, logout, device-limit handling, or integration with the React app.
 - Do not store or ask the user to share the six-digit OTP value in the repository or chat. Verify it directly in Cloudflare HTTP panel. Use a deliberate stable deviceId for the test; successful verification may register a device against the license and consume one of its device slots. Reuse that same deviceId in the eventual app on this browser/device to avoid a duplicate device registration.
+
+## Production health endpoint confirmation — 2026-12-09
+
+- The user opened the production Worker URL directly using the Cloudflare Visit link (not the editor HTTP Preview panel). The live root endpoint returned `{"ok":true,"service":"Biz Snapshot V2 Auth","mode":"email-otp"}`.
+- This confirms the active production Worker is reachable and the health route is responding. The prior 1031 `Invalid Workers Preview configuration` response came from the editor's HTTP Preview panel and is not evidence that the production Worker root is down.
+- The user had earlier confirmed receipt of an OTP email after entering the actual licensed purchase email, so OTP email delivery has been observed working at least once. The later 1031 response prevented that subsequent preview-based request from reaching the Worker route.
+- Continue testing OTP verification only through a real request path to the production Worker; do not rely on the editor Preview panel while it returns Error 1031. Avoid requesting repeated codes unnecessarily because OTP requests are rate-limited (3 per 15 minutes) and previous codes are invalidated when a new one is requested.
