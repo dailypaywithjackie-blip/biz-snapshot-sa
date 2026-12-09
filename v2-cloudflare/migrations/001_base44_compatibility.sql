@@ -14,7 +14,7 @@ ALTER TABLE businesses ADD COLUMN sars_base TEXT NOT NULL DEFAULT 'profit'
 
 -- 2) Account metadata present in the original Base44 Account entity.
 ALTER TABLE bank_accounts ADD COLUMN account_type TEXT NOT NULL DEFAULT 'bank'
-  CHECK (account_type IN ('cheque','bank','savings','investment','paypal','other'));
+  CHECK (account_type IN ('cheque','bank','cash','savings','investment','paypal','credit','other'));
 ALTER TABLE bank_accounts ADD COLUMN notes TEXT NOT NULL DEFAULT '';
 
 -- 3) Preserve fields from Base44 Transaction that the current V2 schema does not store.
