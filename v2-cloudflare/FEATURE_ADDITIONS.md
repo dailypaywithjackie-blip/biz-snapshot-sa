@@ -16,10 +16,16 @@ Feature branch: v2-feature-additions-2026-12-09
 - SARS information panel explains the difference between VAT and Turnover Tax, the 2026 thresholds, Turnover Tax brackets and eligibility cautions. It is educational content only; the app does not prepare VAT reports, VAT reconciliations or VAT returns.
 - Customer invoices no longer offer a VAT percentage field or add VAT. New invoices save with zero VAT and a total equal to the line-item subtotal.
 - Giving / tithe planning now uses the same split-aware business income, fees and business expense totals as the dashboard.
+- The app language switch is wired to Afrikaans and English in the sidebar, business settings, dashboard, accounts, transactions, customers, suppliers, invoices, bank import, reports, SARS planning and tithe/giving screens. The selected business language is saved and restored on another device.
+- Settings includes self-service V2 device management: customers can view active devices and remove an old device without purchasing again. Device removal signs out all existing sessions for security; the customer signs in again on the device they are keeping.
 
 ## Confirmed in the existing Cloudflare Data Worker
 
 The current deployed Worker already registers SupplierBillPayment and contains the API-to-D1 field conversion for payment date and amount, including cents conversion. The frontend can therefore use the existing entity endpoint rather than adding a second payments service. This was inspected in the Cloudflare dashboard; the Worker source is not yet version-controlled in this repository.
+
+## Manual Cloudflare step
+
+The Auth Worker source now includes the device list/revoke endpoints and correct per-entitlement device-limit handling. The Worker itself must still be manually updated and deployed in Cloudflare; this is separate from the Cloudflare Pages frontend build. See `DEVICE_MANAGEMENT_DEPLOYMENT.md`. The UI will show a device-management API error until that Worker update is deployed.
 
 ## Release boundaries still to complete
 
