@@ -321,3 +321,25 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - The catch path currently converts ANY checkLicense exception (including a temporary network/server outage) into `active: false` with `failed: true`, then renders LicenseBlocked. This conflates inactive entitlement with an unavailable license service. V2 should distinguish `inactive/revoked` from `network/5xx`, show an outage/retry state for transient errors, and never mislabel a paid user as unlicensed because the Worker is temporarily unavailable.
 - The source of truth for the original licence check is `src/lib/license-fns.js` (server-side Base44 function), not `src/lib/license.js`. Inspect that function and LicenseBlocked before replacing the frontend gate.
 - With V2, the Cloudflare Auth Worker / financial API must enforce current entitlement server-side on every protected request. The React gate is UX only; it must never be the security boundary. It may call `/auth/me` for current trusted state and show LicenseBlocked when entitlement is genuinely inactive.
+
+## Original Base44 license server functions — src/lib/license-fns.js
+
+### Normal user license check
+- `checkLicense` runs behind `requireUser`, normalizes the signed-in email, finds a Base44 `License` record, treats only status `active` as active, and synchronizes the Base44 User.license_active flag via `syncUserAccess` when it changes.
+- This is currently backed by Base44 service-role entities (`License` and `User`), not by the Cloudflare V2 `LICENSES` D1 binding. The current OTP Worker instead looks up `v2_entitlements` in `biz-snapshot-licenses`. No automatic bridge from Base44 License records to V2 entitlements has been established.
+
+### Admin license management
+- All admin functions are protected by Base44 `requireUser` plus `context.user.role === 'admin'`.
+- `adminListLicenses` reads up to 200 Base44 License rows and filters the list in memory by email query.
+- `adminCreateLicense` creates an active Base44 License with purchased_at=today and optional order_reference, attempts to invite the user to Base44, and sets Base44 User.license_active=true.
+- `adminSetLicenseStatus` sets Base44 License status active/disabled and syncs Base44 User.license_active.
+- `adminChangeLicenseEmail` checks for duplicate email, updates the Base44 License email, deactivates the old Base44 user flag and syncs the new email to the prior license status.
+- `adminListWebhookLogs` returns the latest 25 Base44 WebhookLog records.
+
+### Critical parity gaps for V2
+- The current Cloudflare OTP Worker has no admin routes corresponding to list/create/disable/change-email licences or list webhook logs. Its public OTP routes only read existing V2 entitlements; the worker comment explicitly says it does not create purchase entitlements, which are created by a verified PayPal handler.
+- Therefore a license manually created or disabled through the original Base44 admin UI will NOT automatically create/disable the V2 `v2_entitlements` row, revoke active seven-day sessions, or update the Worker’s entitlement state. Do not claim Base44 admin license actions control V2 access until a secure synchronization/admin API is built and tested.
+- Design a trusted admin API or shared server-side entitlement service: verify the caller's session; derive role from the database; create/disable/change email on `v2_entitlements`; revoke sessions and device access on disable/email change as appropriate; audit every action; keep PayPal verified purchase creation as the only automatic purchase-entitlement source. Manual admin comp/override creation, if still required, must be a separately audited explicit admin operation.
+- Do not invite Base44 users as part of the V2 OTP flow. The passwordless Worker creates the V2 app_users identity on successful OTP verification. Avoid having two user directories drift.
+- `checkLicense` currently turns Base44 license absence into inactive and syncs User.license_active. In V2, the React LicenseGate should call a trusted `/auth/me`/entitlement status path; it must distinguish no-active-entitlement from Worker/network outage and never use a client-supplied `license_active` flag.
+- Existing admin licence screens/routes need inspection to preserve the admin workflow; the new Worker must implement explicit RBAC and audit logging before those screens are migrated.
