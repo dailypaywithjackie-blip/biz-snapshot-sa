@@ -441,3 +441,22 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 
 ### Source and status note
 - This review is based on the complete Worker source supplied in the conversation and not on a live read of Cloudflare production source or its current D1 data. The pasted Worker code itself has not been copied into the GitHub repository or deployed from GitHub.
+
+
+## Live licensing D1 table schema — Cloudflare console screenshot supplied 2026-12-09
+
+The user ran a `sqlite_master` table-definition query in the Cloudflare D1 console for `biz-snapshot-licenses`. The screenshot confirms these tables and visible definitions:
+
+- `_cf_KV`: Cloudflare internal key/value table; do not modify as part of the app.
+- `licenses`: legacy table with integer autoincrement id, unique non-null `purchase_key`, `customer_email`, unique `device_id`, and `activated_at`. Keep separate from the V2 entitlement system unless a deliberate legacy migration is planned.
+- `paypal_transactions`: payment idempotency/history table with `transaction_id` primary key, non-null `customer_email`, `amount`, `currency`, and `processed_at`. Preserve it; do not use it as a substitute for entitlement status.
+- `v2_devices`: V2 device registry with text primary key, foreign key `entitlement_id` referencing `v2_entitlements(id)` with ON DELETE CASCADE, non-null `device_id_hash`, `device_label`, `created_at`, `last_seen_at`, optional `revoked_at`, and unique (`entitlement_id`, `device_id_hash`).
+- `v2_entitlements`: V2 source-of-truth entitlement table with text primary key, `customer_email` declared `TEXT NOT NULL COLLATE NOCASE UNIQUE`, status non-null default `active` with CHECK limited to `active` and `revoked`, `device_limit` default 3 with a positive-value CHECK, `source` default `paypal`, optional `external_order_id`, `purchased_at`, `created_at` and `updated_at`.
+- `sqlite_sequence`: SQLite internal auto-increment sequence table; do not modify manually.
+
+Implications:
+- The OTP Worker already reads active rows from `v2_entitlements`, so V2 admin operations should update this table, not the legacy `licenses` table. The status value for closing access must be `revoked` (not Base44's `disabled`), and reactivation should return it to `active`.
+- The unique case-insensitive customer email constraint already helps prevent duplicate entitlements. Admin email changes must still check for conflicts and handle the unique-constraint error safely.
+- The V2 device table is already linked to entitlements and supports revocation timestamps. Admin disable/email-change policy should revoke sessions in the app DB and decide whether devices remain registered or are marked revoked; do not delete the entitlement and cascade-delete device history.
+- The PayPal transaction table should remain the trusted purchase/idempotency record; manual admin grants should have an explicit source/audit marker and must not impersonate a verified PayPal event.
+- This is a screenshot-based confirmation of the visible table definitions, not a live programmatic read of every D1 index, trigger, row, or production record. The complete source text for any definition clipped in the screenshot has not been independently checked. Do not apply schema changes or deploy from this evidence alone.
