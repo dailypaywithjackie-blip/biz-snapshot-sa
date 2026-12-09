@@ -22,6 +22,10 @@ The frontend build has passed GitHub Actions. Cloudflare Pages has successfully 
 
 The existing `biz-snapshot-v2-api` Worker is deployed and bound to `biz-snapshot-data`. Its entity mapping includes SupplierBillPayment; it translates payment date to `paid_date`, amount to `amount_cents`, and applies cents conversion. This confirms the backend fields exist, but it does not replace full create/read/update/delete tests from the V2 app.
 
+## Manual Cloudflare Auth Worker update
+
+The frontend build does not deploy the separate `biz-snapshot-v2-auth` Worker. The new device list/revoke endpoints and device-limit correction are committed in `reference/auth/biz-snapshot-v2-auth-worker.js` and require the manual deployment in `DEVICE_MANAGEMENT_DEPLOYMENT.md`. Until then, the Settings device-management panel cannot complete its API calls.
+
 ## Not yet signed off for customer launch
 
 - End-to-end API and D1 tests for every entity, multiple-business isolation, account type values and supplier/customer partial-payment flows.
