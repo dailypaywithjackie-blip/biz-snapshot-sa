@@ -343,3 +343,12 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - Do not invite Base44 users as part of the V2 OTP flow. The passwordless Worker creates the V2 app_users identity on successful OTP verification. Avoid having two user directories drift.
 - `checkLicense` currently turns Base44 license absence into inactive and syncs User.license_active. In V2, the React LicenseGate should call a trusted `/auth/me`/entitlement status path; it must distinguish no-active-entitlement from Worker/network outage and never use a client-supplied `license_active` flag.
 - Existing admin licence screens/routes need inspection to preserve the admin workflow; the new Worker must implement explicit RBAC and audit logging before those screens are migrated.
+
+## Shared Base44 licence helpers — src/lib/license-shared.js
+
+- `normalizeEmail` trims and lowercases email addresses. Use the same normalization consistently in the Cloudflare entitlement store, OTP lookup, admin operations and payment webhook.
+- `today()` returns `new Date().toISOString().slice(0,10)`, i.e. the UTC calendar date. Review timezone semantics before using it for purchase dates in the South African app.
+- `findLicense` filters Base44 License by email and returns the first record (limit 1). The code does not show an enforced unique-email constraint; V2 should enforce a unique normalized entitlement email and handle duplicate legacy records explicitly rather than arbitrarily selecting one.
+- `syncUserAccess` queries all Base44 User records for the email and mirrors the active licence state into each User.license_active field. In V2, do not copy mutable entitlement state into client-side profiles as the authority; derive it server-side from the single entitlement source on protected requests.
+- `logWebhook` writes Base44 WebhookLog records but deliberately swallows logging errors so a real purchase is not broken by audit-log failure. V2 should preserve the non-blocking payment-processing principle while also emitting durable operational logs/alerts; ensure audit events for admin grants/revokes and failed entitlement sync cannot disappear silently.
+- These helpers confirm the original licence source of truth is the Base44 License entity, with User.license_active as a mirrored access flag. The new OTP Worker uses the separate LICENSES D1 `v2_entitlements` store. There is no automatic synchronization between them yet; do not assume the systems are linked.
