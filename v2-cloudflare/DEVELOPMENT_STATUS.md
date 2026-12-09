@@ -13,10 +13,12 @@ V1 remains on `main`. The current V2 changes are isolated on `v2-feature-additio
 - SARS 2027 individual estimate with salary, other income and PAYE for sole proprietors/individuals. Company-tax planning removed.
 - Educational SARS panel for Turnover Tax versus VAT, 2026 thresholds/rates and eligibility notes; no VAT reports, reconciliations or VAT returns.
 - Customer invoice capture no longer adds VAT or displays a VAT percentage field; new invoices save with 0% VAT.
+- The Afrikaans/English switch is connected across the main V2 screens, including the complete SARS Turnover Tax/VAT explanation. The selected business language is saved and restored on another device.
+- Settings has self-service V2 device management: customers can list active devices and revoke an old device without purchasing again. Device removal invalidates active sessions for security; the customer signs in again on the device they are keeping.
 
 ## Build and preview
 
-The frontend build has passed GitHub Actions. Cloudflare Pages has successfully deployed the V2 feature branch preview. The preview is for functional testing only until the data flows have passed end-to-end acceptance tests.
+The frontend build has passed GitHub Actions. Cloudflare Pages has successfully deployed the V2 feature branch preview. On 9 December 2026, Jackie confirmed that the preview login, Afrikaans/English switching (including the SARS explanation), and self-service device management all work in her test session. This is a user-confirmed preview smoke test; it does not replace the remaining data/API acceptance tests.
 
 ## Confirmed in Cloudflare dashboard
 
@@ -24,7 +26,7 @@ The existing `biz-snapshot-v2-api` Worker is deployed and bound to `biz-snapshot
 
 ## Manual Cloudflare Auth Worker update
 
-The frontend build does not deploy the separate `biz-snapshot-v2-auth` Worker. The new device list/revoke endpoints and device-limit correction are committed in `reference/auth/biz-snapshot-v2-auth-worker.js` and require the manual deployment in `DEVICE_MANAGEMENT_DEPLOYMENT.md`. Until then, the Settings device-management panel cannot complete its API calls.
+The separate `biz-snapshot-v2-auth` Worker was manually updated and deployed in Cloudflare on 9 December 2026. The active deployment responded successfully to the Worker health check. It includes the device list/revoke endpoints, per-entitlement device-limit enforcement for new and reactivated devices, ownership checks, protection against removing the current device, and session invalidation after device removal. The user then confirmed the device-management feature works in the V2 preview. Future Auth Worker updates still require a separate manual Cloudflare deployment; Pages builds do not deploy this Worker.
 
 ## Not yet signed off for customer launch
 
