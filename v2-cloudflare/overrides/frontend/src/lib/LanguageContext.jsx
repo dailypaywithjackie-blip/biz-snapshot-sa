@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 const LanguageContext = createContext(null);
 const COPY = {
 af:{
@@ -31,9 +31,9 @@ en:{
 }};
 export function LanguageProvider({children}){
  const [language,setLanguageState]=useState(()=>localStorage.getItem("bizSnapshotV2.language")||"af");
- const setLanguage=(value)=>{const next=value==="en"?"en":"af";localStorage.setItem("bizSnapshotV2.language",next);setLanguageState(next);};
+ const setLanguage=useCallback((value)=>{const next=value==="en"?"en":"af";localStorage.setItem("bizSnapshotV2.language",next);setLanguageState(next);},[]);
  const t=(key,params={})=>{let value=COPY[language]?.[key]??COPY.af[key]??key;for(const [name,replacement] of Object.entries(params))value=value.replaceAll(`{${name}}`,String(replacement));return value;};
- const value=useMemo(()=>({language,setLanguage,t}),[language]);
+ const value=useMemo(()=>({language,setLanguage,t}),[language,setLanguage]);
  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 export function useLanguage(){const context=useContext(LanguageContext);if(!context)throw new Error("useLanguage must be used within <LanguageProvider>");return context;}
