@@ -39,15 +39,6 @@ fi
 
 
 
-echo "===== FRONTEND DATA CLIENT FILES ====="
-for SOURCE_FILE in "$ROOT/frontend/src/api/base44Client.js" "$ROOT/frontend/src/lib/api.js" "$ROOT/frontend/src/lib/AuthContext.jsx" "$ROOT/frontend/src/lib/BusinessContext.jsx" "$ROOT/frontend/src/pages/InvoicesPage.jsx" "$ROOT/frontend/src/pages/CustomersPage.jsx" "$ROOT/frontend/src/pages/SuppliersPage.jsx" "$ROOT/frontend/src/pages/SettingsPage.jsx" "$ROOT/frontend/src/pages/TithePage.jsx" "$ROOT/frontend/src/pages/BankImportPage.jsx"; do
-  if [[ -f "$SOURCE_FILE" ]]; then
-    echo "----- ${SOURCE_FILE#"$ROOT/"} -----"
-    sed -n '1,280p' "$SOURCE_FILE"
-  fi
-done
-echo "===== FRONTEND STORAGE / NETWORK REFERENCES ====="
-grep -RInE --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' 'localStorage|sessionStorage|axios|createClient|base44|fetch|request|api|token|Authorization|VITE_' "$ROOT/frontend/src" 2>/dev/null | cut -c1-400 | head -n 180 || true
 
 cd "$ROOT/frontend"
 echo "Installing V2 frontend dependencies..."
