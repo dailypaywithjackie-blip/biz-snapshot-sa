@@ -6,6 +6,7 @@ on:
       - v2-cloudflare
     paths:
       - "v2-cloudflare/frontend-source.b64.part*"
+      - "v2-cloudflare/brand-assets/**"
       - "v2-cloudflare/build-frontend.sh"
       - ".github/workflows/v2-frontend-build.yml"
   workflow_dispatch:
