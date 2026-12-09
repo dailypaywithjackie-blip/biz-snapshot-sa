@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/AuthContext";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { base44 } from "@/api/base44Client";
-import { useLanguage } from "@/lib/LanguageContext";
+import { LanguageProvider, useLanguage } from "@/lib/LanguageContext";
 import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, FileText, FileUp, ChartNoAxesCombined, Calculator, HandHeart, Settings, LogOut, Languages } from "lucide-react";
 const navigation=[
  ["/","nav.dashboard",LayoutDashboard],["/transaksies","nav.transactions",ArrowLeftRight],["/rekeninge","nav.accounts",Landmark],
@@ -12,7 +12,11 @@ const navigation=[
  ["/bankstaat","nav.bankImport",FileUp],["/verslae","nav.reports",ChartNoAxesCombined],["/sars","nav.sars",Calculator],
  ["/tiende","nav.giving",HandHeart],["/instellings","nav.settings",Settings],
 ];
-export function AppShell({children}){
+export function AppShell(props){
+ return <LanguageProvider><AppShellContent {...props}/></LanguageProvider>;
+}
+
+function AppShellContent({children}){
  const {user,logout}=useAuth();const {businesses,activeBusiness,selectBusiness,refresh}=useBusinesses();
  const {language,setLanguage,t}=useLanguage();const queryClient=useQueryClient();
  useEffect(()=>{if(activeBusiness?.language==="en"||activeBusiness?.language==="af")setLanguage(activeBusiness.language);},[activeBusiness?.id,activeBusiness?.language,setLanguage]);
