@@ -215,3 +215,15 @@ Observed dashboard/account values:
 The screenshots show distinct totals and account balances for the two selected businesses. This is a successful **UI smoke test of dashboard/account separation**.
 
 Scope limitation: this does not yet establish complete API-level cross-business authorization, nor does it test every screen (transactions, customers, suppliers, invoices, bills, reports, SARS, giving, imports) under both business selections. A separate-user authorization test also remains outstanding.
+
+## Two-business transactions-page isolation smoke test — 9 December 2026
+
+The owner supplied screenshots of the Transactions page for each selected business after recording a R100.00 test income transaction in `Biz Snapshot Isolation Test 2`.
+
+Observed:
+- `Biz Snapshot Isolation Test 2` displayed exactly one transaction: `ISOLASIE-TOETS-2`, 9 December 2026, Services, Money In, R100.00.
+- The original `Biz Snapshot Cloud Test` displayed its own 11 transactions, including its existing Printer, Digital, interest and PayShap entries; the R100.00 isolation-test transaction was not present.
+
+This is a successful **two-business Transactions-page UI isolation smoke test**, in addition to the previously recorded dashboard/account summary test.
+
+Scope limitation: these two screenshots confirm selected-business filtering in the dashboard/account summaries and transaction lists. Customer, supplier, invoice, supplier-bill, reports, SARS, giving, bank imports and separate-user/API authorization still need their own end-to-end tests.
