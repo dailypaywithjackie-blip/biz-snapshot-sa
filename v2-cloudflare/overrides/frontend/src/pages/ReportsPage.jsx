@@ -93,7 +93,7 @@ export function ReportsPage(){
     <label>{t("reports.due")}<input type="date" value={bill.due_date} onChange={e=>setBill(x=>({...x,due_date:e.target.value}))}/></label>
     <label className="form-field-wide">{t("transactions.description")}<input value={bill.description} onChange={e=>setBill(x=>({...x,description:e.target.value}))}/></label>
     <label>{language === "en" ? "Total amount (R)" : "Totale bedrag (R)"}<input required type="number" min="0.01" step="0.01" value={bill.total} onChange={e=>setBill(x=>({...x,total:e.target.value}))}/></label>
-    <div className="form-actions"><button className="primary-button" disabled={saveBill.isPending}>{saveBill.isPending?"Stoor…":"{t("reports.saveBill")}"}</button></div>
+    <div className="form-actions"><button className="primary-button" disabled={saveBill.isPending}>{saveBill.isPending ? (language === "en" ? "Saving…" : "Stoor…") : t("reports.saveBill")}</button></div>
    </form>}
    {saveBill.error&&<p className="error-note">{saveBill.error.message}</p>}
   </section>
