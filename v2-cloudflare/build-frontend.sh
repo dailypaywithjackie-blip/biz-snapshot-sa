@@ -37,6 +37,12 @@ if [[ -d "$ROOT/overrides/frontend/src" ]]; then
   cp -R "$ROOT/overrides/frontend/src/." "$ROOT/frontend/src/"
 fi
 
+
+echo "===== FRONTEND API CONTRACT: URLS ====="
+grep -RhoE "['\\\x22\\x60](/[^'\\\x22\\x60 ]+|https?://[^'\\\x22\\x60 ]+)['\\\x22\\x60]" "$ROOT/frontend/src" "$ROOT/frontend/index.html" 2>/dev/null | sort -u | grep -E '(/api/|/auth/|workers\\.dev|pages\\.dev)' | head -n 120 || true
+echo "===== FRONTEND API CONTRACT: CALL SITES ====="
+grep -RInE --include='*.js' --include='*.jsx' --include='*.ts' --include='*.tsx' '(fetch\\(|Authorization|API_BASE|API_URL|VITE_.*(API|URL))' "$ROOT/frontend/src" "$ROOT/frontend/index.html" 2>/dev/null | cut -c1-500 | head -n 100 || true
+
 cd "$ROOT/frontend"
 echo "Installing V2 frontend dependencies..."
 npm install
