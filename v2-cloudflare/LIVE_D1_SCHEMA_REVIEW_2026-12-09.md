@@ -183,3 +183,17 @@ All nine checks returned **0 issues**:
 Together with the previous five payment and split consistency checks, all fourteen read-only integrity counts returned zero at the time of testing.
 
 This is a check of existing stored relationships. It does not prove that all API access-control attempts or new writes are isolated correctly; those still require authenticated end-to-end tests with at least two test businesses and preferably two separate test users.
+
+
+## Invoice and supplier bill status consistency — 9 December 2026
+
+The owner ran the read-only invoice-status consistency check against `biz-snapshot-data`. Both checks returned **0 issues**:
+
+| Check | Issues |
+|---|---:|
+| Customer invoice status versus `amount_paid_cents` | 0 |
+| Supplier bill status versus linked supplier payment totals | 0 |
+
+Together with the five payment/split checks and nine business ownership/linkage checks above, all **16 read-only integrity counts returned zero** at the time of testing.
+
+This covers current stored records only. It does not replace tests of new creates/updates, API authorization, rollback, multi-business switching, or isolation between two separate user accounts.
