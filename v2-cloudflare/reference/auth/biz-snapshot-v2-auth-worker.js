@@ -368,7 +368,16 @@ async function revokeDevice(request, env, headers) {
     WHERE id = ? AND entitlement_id = ? AND revoked_at IS NULL
   `).bind(now, deviceRecordId, entitlement.id).run();
 
-  return json({ ok: true, deviceRecordId, revokedAt: now }, 200, headers);
+  // Sessions do not yet carry a device-record foreign key. Revoke all of this
+  // user's sessions after a device removal so the removed device cannot keep
+  // using a previously issued bearer token. The remaining devices can sign in
+  // again with the same purchase email; no purchase or business data is changed.
+  await env.DB.prepare(`
+    UPDATE app_sessions SET revoked_at = ?
+    WHERE user_id = ? AND revoked_at IS NULL
+  `).bind(now, session.user_id).run();
+
+  return json({ ok: true, deviceRecordId, revokedAt: now, sessionsRevoked: true }, 200, headers);
 }
 
 async function authenticate(request, env) {
