@@ -558,3 +558,27 @@ Source reviewed: user-supplied complete Worker code for the separate `biz-snapsh
 - The current live Systeme.io webhook authentication settings and any request signing support have not been inspected. The code itself contains no visible verification.
 - The currently active checkout price(s) were not verified by this Worker review; the supplied PayPal code accepts USD 47 only.
 - No file has been changed in Cloudflare, and no Worker code has been deployed or edited. This review was added to the V2 integration planning document only.
+
+
+## Systeme.io webhook configuration screenshot and official signature documentation — 2026-12-09
+
+### User account screenshot confirms
+- The Systeme.io Settings > Webhooks page lists one webhook named `Biz Snapshot SA Sale`.
+- The visible destination begins `https://biz-snapshot-license.dailypaywithjackie.workers.dev/sy...`, consistent with the legacy Worker route `/systeme-webhook` from the supplied Worker source. The full URL is truncated in the list.
+- The visible subscribed event is `New sale`.
+- This list screenshot does not show the edit form or the configured secret-key value; it does not establish whether a secret has been set.
+
+### Official Systeme.io docs independently verified
+- Systeme.io's webhook setup article says the webhook configuration includes a name, destination URL, secret key, active toggle and selected events. It also documents logs and retry behaviour (latest article update shown 12 June 2026): https://help.systeme.io/article/2930-how-to-use-systeme-ios-webhook-service
+- Official developer docs state each webhook has an endpoint URL, secret token and event subscriptions. Requests include `X-Webhook-Signature`, described as a SHA-256 signature encoded using the configured webhook secret. The docs tell receivers to hash the normalized received JSON payload with SHA256 using the same secret and compare against this header. The request also has delivery-attempt ID/timestamp, event, event timestamp, message ID, subscription ID and schema-version headers: https://developer.systeme.io/docs/webhooks
+- The official New sale example payload stores the buyer email under `customer.email`, and payment details include price plan id, type, amount and currency: https://developer.systeme.io/docs/webhooks-events-new-sale
+- The supplied legacy Worker already extracts `payload.customer?.email`, so it supports the documented buyer email field. It does not inspect `X-Webhook-Signature`, preserve/normalize the raw request body for validation, or verify a Systeme event header before creating a legacy licence. This is a confirmed security gap, not a lack of platform support.
+- The current Systeme.io settings screenshot alone does not prove whether the configured webhook secret field is populated. Do not ask the user to paste or reveal the secret. Inspect the edit form only to confirm whether a value exists; if it is absent or lost, rotate/set a fresh secret and store the same secret in a Cloudflare Worker secret variable.
+
+### Security and implementation plan
+- Before any new entitlement is granted from `/systeme-webhook`, validate the incoming `X-Webhook-Signature` using the secret configured on that Systeme webhook and the provider's documented payload-normalization rules. Use Web Crypto HMAC-SHA256 as specified by the provider's algorithm and compare signatures in constant time. Confirm exact encoding/canonicalization against official examples or a real test delivery before production deployment.
+- Preserve raw request-body bytes/text and the provider's signature header. Do not parse and then re-stringify arbitrary JSON without following the provider's normalization procedure.
+- Restrict the accepted event to the documented New sale event, validate required `customer.email`, use the message/delivery IDs for safe idempotency where supported, and record a minimal safe audit event. Verify the payload's relevant product/price plan before granting the entitlement; a generic New sale event could concern another product in the same Systeme account.
+- Remove full payload logging and buyer email/purchase-key debug logging from the legacy Worker. Do not log signature values, secret material, raw webhook bodies or sensitive customer details.
+- The docs also describe up to 12 webhook retries and automatic disabling of a subscription if delivery success rate drops below 80% over the last five days. Ensure the endpoint returns 2xx only after durable processing, and make entitlement creation idempotent so retries cannot grant duplicates.
+- No live webhook setting was changed. No secret was read or copied. No Worker code or webhook configuration was deployed or edited as part of this review.
