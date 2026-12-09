@@ -23,14 +23,16 @@ Feature branch: v2-feature-additions-2026-12-09
 
 The current deployed Worker already registers SupplierBillPayment and contains the API-to-D1 field conversion for payment date and amount, including cents conversion. The frontend can therefore use the existing entity endpoint rather than adding a second payments service. This was inspected in the Cloudflare dashboard; the Worker source is not yet version-controlled in this repository.
 
-## Manual Cloudflare step
+## Cloudflare Worker deployment status
 
-The Auth Worker source now includes the device list/revoke endpoints and correct per-entitlement device-limit handling. The Worker itself must still be manually updated and deployed in Cloudflare; this is separate from the Cloudflare Pages frontend build. See `DEVICE_MANAGEMENT_DEPLOYMENT.md`. The UI will show a device-management API error until that Worker update is deployed.
+The Auth Worker source with device list/revoke endpoints and per-entitlement device-limit handling was manually deployed to `biz-snapshot-v2-auth` on 9 December 2026 and the user confirmed device management works in the V2 preview. Future Auth Worker source changes still require manual deployment; Cloudflare Pages frontend builds do not deploy this Worker.
+
+The existing `biz-snapshot-v2-api` Worker source was supplied on 9 December 2026 and is now version-controlled at `reference/api/biz-snapshot-v2-api-worker.js`. It passed JavaScript syntax checking. The deployed Worker uses owner-scoped CRUD and checks the ownership of selected businesses and related records.
 
 ## Release boundaries still to complete
 
 - Run end-to-end tests against a dedicated V2 test user and test business: create/edit/read/delete for businesses, accounts, transactions, customers, invoices/payments, suppliers, supplier bills/payments, reserve payments and tax tables.
-- Confirm account-type values and every requested entity mapping against the live Worker and the actual D1 schema.
+- Confirm account-type values and every requested entity mapping against the live Worker and the actual D1 schema. The deployed API Worker source is now captured; the actual live D1 table/column inventory still needs a read-only export and comparison.
 - Back up the dedicated `biz-snapshot-data` database and apply any required additive migration only after checking the live schema. Never run app-data migrations against `biz-snapshot-licenses`.
 - Split detail currently persists as versioned JSON in the original transaction's note; the normalized `transaction_splits` table is not yet wired to this API.
 - The SARS 2027 table is a fixed annual snapshot, not an automatic SARS sync. It needs a reviewed annual update when SARS publishes the next tax year.
