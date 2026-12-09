@@ -1,46 +1,21 @@
-# V2 Cloudflare migration — current development status
+# V2 Cloudflare feature branch – status
+V1 remains on main. The current changes are isolated on v2-feature-additions-2026-12-09.
 
-The `v2-cloudflare` branch is isolated from the production V1 `main` branch.
+Implemented UI overlays:
+- Geld In / Geld Uit buttons
+- Split transactions with original bank movement counted once
+- Account types including investment and PayPal
+- Dashboard ten-year financial year end list
+- Customer Outstanding and Supplier Outstanding reporting, including bill capture and part-payments
+- SARS 2027 individual calculation inputs, PAYE offset warning, standard company tax / SBC option and separate VAT thresholds
 
-## Recovered Base44 React source preserved in this branch
-- `reference/base44/HomePage.jsx`
-- `reference/base44/ReportsPage.jsx`
-- `reference/base44/NewInvoicePage.jsx`
-- `reference/base44/InvoiceDetailPage.jsx`
-- `reference/base44/SarsPage.jsx`
+Not yet verified / not ready for customer launch:
+- GitHub Actions build and live Cloudflare Pages preview
+- Data API Worker compatibility for supplier bills, supplier bill payments, and the account type mapping
+- Live D1 schema inspection and safe additive migration after backup
+- Dedicated transaction_splits-table persistence (UI currently stores split metadata in note)
+- Automatic yearly SARS tax table update
+- R2 receipts, signed downloads, OCR, full bank reconciliation, PDF/Excel/ZIP exports, backup/restore
+- Full V1-to-V2 data import and purchase entitlement / device flow test
 
-These are the original React/TanStack pages pasted by the owner on 8 December 2026. They still contain Base44 SDK calls and are migration references, not yet deployed production pages.
-
-## Backend reference files
-- `schema/V2_DATABASE_SCHEMA.sql`
-- `reference/auth/biz-snapshot-v2-auth-worker.js`
-
-The existing `biz-snapshot-v2-auth` Worker was previously tested successfully using email OTP. Do not replace it as part of the data API work unless a specific defect is confirmed.
-
-## Current separate development scaffold
-A companion Vite/React + Cloudflare D1 data API source bundle has been assembled and locally tested. It includes the OTP login client, a Base44-compatible Cloudflare API facade, dashboard, transactions, accounts, customer/supplier lists, invoice creation/payments, CSV bank import, reports, SARS reserve estimate, tithe/giving tracker and business settings.
-
-## Local checks
-- 23 JavaScript/JSX source files passed TypeScript transpilation syntax checks.
-- All local frontend imports resolve.
-- D1 base schema plus additive migration executed successfully in a throwaway SQLite database.
-- Data API integration checks passed for business/account/transaction/customer/invoice/payment operations, invoice updates, transaction filters and owner/tenant isolation.
-- Health, CORS and unauthenticated access checks passed.
-
-## Still required before customer launch
-- Install dependencies and complete a production Vite build.
-- Deploy a separate `biz-snapshot-v2-api` Worker with the `biz-snapshot-data` D1 binding.
-- Inspect live D1 columns before applying the additive migration; it has not been applied to the live database.
-- Implement R2 receipt uploads and signed downloads.
-- Integrate the complete SARS tax bracket / age / salary / provisional tax module.
-- Complete PDF, Excel and full ZIP report exports.
-- Complete full bank reconciliation, OCR receipt capture and backup/restore.
-- Finish V1-to-V2 data import and test the one-time purchase / entitlement flow end-to-end.
-
-## Non-negotiable release rules
-- Keep V1 live on `main`; do not merge V2 into it until V2 passes release tests.
-- V1 customers who do not purchase V2 continue using V1.
-- Only manually verified / confirmed V2 payments create active V2 entitlements.
-- Do not modify the current V1 license Worker, the `biz-snapshot-licenses` database or the working Systeme.io V1 sale webhook as part of the app-data migration.
-
-This branch and the companion source bundle are development workspaces, not yet a customer-ready release.
+The tax page uses SARS 2027 tables and rates as published for the 1 March 2026 to 28 February 2027 tax year. Rates are a fixed version in the front end and must be reviewed annually. This branch is a feature preview, not an approved production launch.
