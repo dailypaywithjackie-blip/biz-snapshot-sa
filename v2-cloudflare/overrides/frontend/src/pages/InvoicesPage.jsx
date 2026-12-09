@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { formatCurrency, formatDate } from "@/lib/format";
+import { useLanguage } from "@/lib/LanguageContext";
 
 export function InvoicesPage() {
   const { activeBusiness } = useBusinesses();
+  const { language, t } = useLanguage();
   const businessId = activeBusiness?.id;
   const qc = useQueryClient();
   const customers = useQuery({
@@ -116,78 +118,77 @@ export function InvoicesPage() {
   });
 
   if (!activeBusiness) {
-    return <main className="page-wrap"><h1>Fakture</h1><p>Skep eers 'n besigheid.</p></main>;
+    return <main className="page-wrap"><h1>{t("invoice.title")}</h1><p>Skep eers 'n besigheid.</p></main>;
   }
 
   return (
     <main className="page-wrap">
       <header className="page-heading">
         <div>
-          <p className="eyebrow">FAKTURE</p>
+          <p className="eyebrow">INVOICES</p>
           <h1>Fakture</h1>
-          <p className="muted">Skep eenvoudige fakture en hou gedeeltelike betalings dop.</p>
+          <p className="muted">{t("invoice.subtitle")}</p>
         </div>
       </header>
 
       <section className="panel">
-        <h2>Skep nuwe faktuur</h2>
+        <h2>{t("invoice.new")}</h2>
         <div className="notice">
-          Biz Snapshot se fakture is vir eenmansaakeienaars wat nie vir BTW geregistreer is nie.
-          Geen BTW word by die pryse gevoeg of as BTW bereken nie.
+          {t("invoice.noVat")}
         </div>
-        {customers.isLoading ? <p>Laai kliënte…</p> : !customers.data?.length ? (
-          <div className="notice">Voeg eers 'n kliënt by onder Klante voordat jy 'n faktuur skep.</div>
+        {customers.isLoading ? <p>{language === "en" ? "Loading customers…" : "Laai kliënte…"}</p> : !customers.data?.length ? (
+          <div className="notice">{t("invoice.noCustomers")}</div>
         ) : (
           <form className="stack-form" onSubmit={(event) => { event.preventDefault(); create.mutate(); }}>
             <div className="form-grid">
-              <label>Kliënt
+              <label>{t("invoice.customer")}
                 <select required value={customerId || customers.data[0]?.id || ""} onChange={(event) => setCustomerId(event.target.value)}>
                   {customers.data.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
                 </select>
               </label>
-              <label>Faktuurnommer
+              <label>{t("invoice.number")}
                 <input value={number} onChange={(event) => setNumber(event.target.value)} placeholder={`INV-${String((invoices.data?.length || 0) + 1).padStart(4, "0")}`} />
               </label>
-              <label>Uitgereik op
+              <label>{t("invoice.issue")}
                 <input type="date" required value={issueDate} onChange={(event) => setIssueDate(event.target.value)} />
               </label>
-              <label>Betaal voor
+              <label>{t("invoice.due")}
                 <input type="date" required value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
               </label>
-              <label>Faktuur beskrywing
+              <label>{t("invoice.description")}
                 <input value={description} onChange={(event) => setDescription(event.target.value)} />
               </label>
             </div>
 
             <div className="panel-sub">
               <div className="panel-heading">
-                <h3>Lynitems</h3>
-                <button type="button" className="secondary-button" onClick={() => setItems((current) => [...current, { description: "", quantity: 1, unit_price: "" }])}>+ Voeg item by</button>
+                <h3>{t("invoice.items")}</h3>
+                <button type="button" className="secondary-button" onClick={() => setItems((current) => [...current, { description: "", quantity: 1, unit_price: "" }])}>{t("invoice.addItem")}</button>
               </div>
               {items.map((item, index) => (
                 <div className="line-item" key={index}>
-                  <label>Beskrywing
+                  <label>{t("invoice.itemDescription")}
                     <input value={item.description} onChange={(event) => setItems((current) => current.map((row, i) => i === index ? { ...row, description: event.target.value } : row))} />
                   </label>
-                  <label>Hoeveelheid
+                  <label>{t("invoice.quantity")}
                     <input type="number" min="0" step="0.01" value={item.quantity} onChange={(event) => setItems((current) => current.map((row, i) => i === index ? { ...row, quantity: event.target.value } : row))} />
                   </label>
-                  <label>Prys per item
+                  <label>{t("invoice.price")}
                     <input type="number" min="0" step="0.01" value={item.unit_price} onChange={(event) => setItems((current) => current.map((row, i) => i === index ? { ...row, unit_price: event.target.value } : row))} />
                   </label>
-                  {items.length > 1 && <button type="button" className="icon-button" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>Verwyder</button>}
+                  {items.length > 1 && <button type="button" className="icon-button" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}>{language === "en" ? "Remove" : "Verwyder"}</button>}
                 </div>
               ))}
             </div>
 
-            <label>Nota / voorwaardes
+            <label>{t("invoice.note")}
               <textarea rows="2" value={notes} onChange={(event) => setNotes(event.target.value)} />
             </label>
             <div className="invoice-totals">
-              <span className="grand-total">Totaal <b>{formatCurrency(subtotal)}</b></span>
+              <span className="grand-total">{t("invoice.total")} <b>{formatCurrency(subtotal)}</b></span>
             </div>
             <button className="primary-button" disabled={create.isPending || subtotal <= 0}>
-              {create.isPending ? "Stoor…" : "Stoor faktuur as konsep"}
+              {create.isPending ? t("invoice.saving") : t("invoice.save")}
             </button>
             {create.error && <p className="error-note">{create.error.message}</p>}
           </form>
@@ -195,13 +196,13 @@ export function InvoicesPage() {
       </section>
 
       <section className="panel">
-        <div className="panel-heading"><h2>Faktuurlys</h2><span className="count-pill">{invoices.data?.length || 0}</span></div>
+        <div className="panel-heading"><h2>{t("invoice.list")}</h2><span className="count-pill">{invoices.data?.length || 0}</span></div>
         {invoices.isLoading ? <p>Laai fakture…</p> : invoices.error ? <p className="error-note">{invoices.error.message}</p> : !invoices.data?.length ? (
-          <p className="empty-state">Nog geen fakture nie.</p>
+          <p className="empty-state">{t("invoice.noInvoices")}</p>
         ) : (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Nommer</th><th>Datum</th><th>Kliënt</th><th>Status</th><th>Totaal</th><th>Betaal</th><th>Oorbly</th><th></th></tr></thead>
+              <thead><tr><th>{t("invoice.number")}</th><th>{t("invoice.date")}</th><th>{t("invoice.customer")}</th><th>{t("invoice.status")}</th><th>{t("invoice.total")}</th><th>{t("invoice.paid")}</th><th>{t("invoice.remaining")}</th><th></th></tr></thead>
               <tbody>
                 {invoices.data.map((invoice) => {
                   const paid = Number(invoice.amount_paid || 0);
@@ -210,7 +211,7 @@ export function InvoicesPage() {
                     <tr key={invoice.id}>
                       <td>{invoice.number}</td><td>{formatDate(invoice.issue_date)}</td><td>{invoice.customer_name}</td><td>{invoice.status}</td>
                       <td>{formatCurrency(invoice.total)}</td><td>{formatCurrency(paid)}</td><td>{formatCurrency(left)}</td>
-                      <td><button className="secondary-button compact" onClick={() => { setPayingFor(invoice); setPayment((current) => ({ ...current, amount: String(left) })); }} disabled={left <= 0}>Rekordeer betaling</button></td>
+                      <td><button className="secondary-button compact" onClick={() => { setPayingFor(invoice); setPayment((current) => ({ ...current, amount: String(left) })); }} disabled={left <= 0}>{t("invoice.recordPayment")}</button></td>
                     </tr>
                   );
                 })}
@@ -223,25 +224,25 @@ export function InvoicesPage() {
       {payingFor && (
         <div className="modal-backdrop">
           <section className="modal-card">
-            <h2>Rekordeer betaling · {payingFor.number}</h2>
+            <h2>{t("invoice.recordPayment")} · {payingFor.number}</h2>
             <form className="stack-form" onSubmit={(event) => { event.preventDefault(); recordPayment.mutate(payingFor); }}>
-              <label>Bedrag (R)
+              <label>{language === "en" ? "Amount (R)" : "Bedrag (R)"}
                 <input type="number" min="0.01" max={Math.max(0, Number(payingFor.total) - Number(payingFor.amount_paid || 0))} step="0.01" required value={payment.amount} onChange={(event) => setPayment((current) => ({ ...current, amount: event.target.value }))} />
               </label>
-              <label>Datum
+              <label>{t("invoice.date")}
                 <input type="date" required value={payment.date} onChange={(event) => setPayment((current) => ({ ...current, date: event.target.value }))} />
               </label>
-              <label>Metode
+              <label>{language === "en" ? "Method" : "Metode"}
                 <select value={payment.method} onChange={(event) => setPayment((current) => ({ ...current, method: event.target.value }))}>
                   <option>EFT</option><option>Kaart</option><option>Kontant</option><option>Ander</option>
                 </select>
               </label>
-              <label>Verwysing
+              <label>{language === "en" ? "Reference" : "Verwysing"}
                 <input value={payment.reference} onChange={(event) => setPayment((current) => ({ ...current, reference: event.target.value }))} />
               </label>
               <div className="modal-actions">
-                <button type="button" className="secondary-button" onClick={() => setPayingFor(null)}>Kanselleer</button>
-                <button className="primary-button" disabled={recordPayment.isPending}>Stoor betaling</button>
+                <button type="button" className="secondary-button" onClick={() => setPayingFor(null)}>{language === "en" ? "Cancel" : "Kanselleer"}</button>
+                <button className="primary-button" disabled={recordPayment.isPending}>{language === "en" ? "Save payment" : "Stoor betaling"}</button>
               </div>
               {recordPayment.error && <p className="error-note">{recordPayment.error.message}</p>}
             </form>
