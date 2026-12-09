@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "$0")" && pwd)"
 ARCHIVE="$ROOT/frontend-source.tar.gz"
 
 echo "Reassembling Biz Snapshot V2 frontend source..."
@@ -30,6 +30,11 @@ if ! grep -qF '.brand-logo-large' "$STYLE_FILE"; then
 .brand-logo{width:48px;height:48px;object-fit:contain;display:block;flex-shrink:0}
 .brand-logo-large{width:84px;height:84px;object-fit:contain;display:block;flex-shrink:0}
 CSS
+fi
+
+if [[ -d "$ROOT/overrides/frontend/src" ]]; then
+  echo "Applying V2 feature overlays..."
+  cp -R "$ROOT/overrides/frontend/src/." "$ROOT/frontend/src/"
 fi
 
 cd "$ROOT/frontend"
