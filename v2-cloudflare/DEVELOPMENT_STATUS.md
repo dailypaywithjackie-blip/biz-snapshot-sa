@@ -1,21 +1,31 @@
 # V2 Cloudflare feature branch – status
-V1 remains on main. The current changes are isolated on v2-feature-additions-2026-12-09.
 
-Implemented UI overlays:
-- Geld In / Geld Uit buttons
-- Split transactions with original bank movement counted once
-- Account types including investment and PayPal
-- Dashboard ten-year financial year end list
-- Customer Outstanding and Supplier Outstanding reporting, including bill capture and part-payments
-- SARS 2027 individual calculation inputs, PAYE offset warning, standard company tax / SBC option and separate VAT thresholds
+V1 remains on `main`. The current V2 changes are isolated on `v2-feature-additions-2026-12-09`; the feature PR targets `v2-cloudflare`, not `main`.
 
-Not yet verified / not ready for customer launch:
-- GitHub Actions build and live Cloudflare Pages preview
-- Data API Worker compatibility for supplier bills, supplier bill payments, and the account type mapping
-- Live D1 schema inspection and safe additive migration after backup
-- Dedicated transaction_splits-table persistence (UI currently stores split metadata in note)
-- Automatic yearly SARS tax table update
-- R2 receipts, signed downloads, OCR, full bank reconciliation, PDF/Excel/ZIP exports, backup/restore
-- Full V1-to-V2 data import and purchase entitlement / device flow test
+## Implemented in the V2 frontend feature overlay
 
-The tax page uses SARS 2027 tables and rates as published for the 1 March 2026 to 28 February 2027 tax year. Rates are a fixed version in the front end and must be reviewed annually. This branch is a feature preview, not an approved production launch.
+- GELD IN / GELD UIT transaction buttons and the requested income/expense categories.
+- Split transaction capture with amount balancing and one original bank movement. Split allocations are used consistently in dashboard, reports, SARS and giving/tithe calculations.
+- Multiple-business scoping through the selected business context; account, transaction, invoice, report and SARS queries include the selected business ID.
+- Bank, cash, savings, investment, PayPal, credit and other account types.
+- Ten financial-year-end dates on the dashboard.
+- Customer Outstanding and Supplier Outstanding with paid, remaining, due-date and overdue information; partial payment capture and supplier bill status update.
+- SARS 2027 individual estimate with salary, other income and PAYE, plus company/SBC and VAT planning sections.
+
+## Build and preview
+
+The frontend build has passed GitHub Actions. Cloudflare Pages has successfully deployed the V2 feature branch preview. The preview is for functional testing only until the data flows have passed end-to-end acceptance tests.
+
+## Confirmed in Cloudflare dashboard
+
+The existing `biz-snapshot-v2-api` Worker is deployed and bound to `biz-snapshot-data`. Its entity mapping includes SupplierBillPayment; it translates payment date to `paid_date`, amount to `amount_cents`, and applies cents conversion. This confirms the backend fields exist, but it does not replace full create/read/update/delete tests from the V2 app.
+
+## Not yet signed off for customer launch
+
+- End-to-end API and D1 tests for every entity, multiple-business isolation, account type values and supplier/customer partial-payment flows.
+- Actual live D1 schema review, backup and any needed additive migration. No production data migration has been run.
+- Split details use a versioned JSON envelope in `transactions.note`; normalized `transaction_splits` persistence is not wired up.
+- SARS values are a fixed 2027 table and require a reviewed annual update; they do not automatically synchronize with SARS.
+- Full V1 data export/import, R2 receipt storage, OCR, bank reconciliation, PDF/Excel/ZIP exports, backup/restore, and purchase entitlement/device acceptance tests remain outstanding.
+
+Never deploy these changes to `main` or modify V1's license database as part of the V2 app-data work.
