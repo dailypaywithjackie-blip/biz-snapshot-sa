@@ -307,3 +307,9 @@ Do not add an unconfirmed custom domain or wildcard origin. When the final React
 - The supplied Base44 `src/lib/license.js` file contains only `SUPPORT_EMAIL = "dailypaywithjackie@gmail.com"`.
 - It does not implement entitlement lookup, licence activation, licence status validation, or auth. Those remain in the Cloudflare licensing/OTP Worker and its separate LICENSES D1 binding.
 - Preserve this support contact in the passwordless login and licence-blocked screens. No database migration is required for this constant.
+
+## License helper check — src/lib/license.js
+
+- The supplied file contains only the support-email constant `dailypaywithjackie@gmail.com`. It has no entitlement or licence validation logic.
+- This means the Base44 React app's licence enforcement is elsewhere (likely LicenseGate / LicenseBlocked components and AuthGate, with the Cloudflare Worker enforcing V2 entitlements).
+- Keep the support address in the OTP and licence-blocked UI. Inspect `src/components/licenses/LicenseGate.jsx` and `LicenseBlocked.jsx` next to understand the frontend licence gate and error states.
