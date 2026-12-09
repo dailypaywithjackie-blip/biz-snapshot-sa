@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/AuthContext";
@@ -15,6 +15,7 @@ const navigation=[
 export function AppShell({children}){
  const {user,logout}=useAuth();const {businesses,activeBusiness,selectBusiness,refresh}=useBusinesses();
  const {language,setLanguage,t}=useLanguage();const queryClient=useQueryClient();
+ useEffect(()=>{if(activeBusiness?.language==="en"||activeBusiness?.language==="af")setLanguage(activeBusiness.language);},[activeBusiness?.id,activeBusiness?.language,setLanguage]);
  const [showNewBusiness,setShowNewBusiness]=useState(false);const [newBusinessName,setNewBusinessName]=useState("");
  const createBusiness=useMutation({mutationFn:async()=>{const business=await base44.entities.Business.create({name:newBusinessName.trim(),currency:"ZAR",language,sars_reserve_rate:0.25,giving_rate:0.10,giving_basis:"profit"});await base44.entities.Account.create({business_id:business.id,name:language==="en"?"Main account":"Hoofrekening",type:"bank",opening_balance:0});return business;},onSuccess:async business=>{await refresh();selectBusiness(business.id);await queryClient.invalidateQueries();setNewBusinessName("");setShowNewBusiness(false);}});
  const switchLanguage=async()=>{const next=language==="af"?"en":"af";setLanguage(next);if(activeBusiness?.id){try{await base44.entities.Business.update(activeBusiness.id,{language:next});await refresh();}catch(error){console.error("Could not save language preference",error);}}};
