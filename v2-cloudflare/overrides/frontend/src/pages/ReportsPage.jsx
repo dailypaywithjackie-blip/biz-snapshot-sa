@@ -5,6 +5,21 @@ import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency } from "@/lib/format";
 import { businessIncomeAndFees, expenseTotals, transactionParts } from "@/lib/splitTransactions";
+
+function csvText(rows){return "\\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");}
+function crc32(bytes){let crc=-1;for(const b of bytes){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xEDB88320:0);}return (crc^-1)>>>0;}
+function zipStore(files){
+ const enc=new TextEncoder();const chunks=[];const central=[];let offset=0;
+ const u16=n=>[n&255,(n>>>8)&255];const u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+ for(const file of files){const name=enc.encode(file.name);const data=typeof file.data==="string"?enc.encode(file.data):file.data;const crc=crc32(data);
+  const local=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...name]);
+  chunks.push(local,data);
+  const dir=new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...name]);
+  central.push(dir);offset+=local.length+data.length;
+ }
+ const centralSize=central.reduce((n,x)=>n+x.length,0);const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);
+ return new Blob([...chunks,...central,end],{type:"application/zip"});
+}
 function outstanding(invoice){return Math.max(0,Number(invoice.total||0)-Number(invoice.amount_paid||0));}
 function overdue(date){return Boolean(date)&&date<new Date().toISOString().slice(0,10);}
 export function ReportsPage(){
@@ -46,6 +61,23 @@ export function ReportsPage(){
   return rows.map(row=>({...row,profit:row.income-row.expenses-row.fees}));
  },[yearTransactions,fyStart,language]);
  const yearTotals=useMemo(()=>monthlyRows.reduce((a,r)=>({income:a.income+r.income,expenses:a.expenses+r.expenses,fees:a.fees+r.fees,profit:a.profit+r.profit}),{income:0,expenses:0,fees:0,profit:0}),[monthlyRows]);
+ const annualCategoryRows=useMemo(()=>{const m=new Map();for(const tx of yearTransactions)for(const part of transactionParts(tx)){if(part.classification!=="business")continue;const key=(tx.direction||"")+"|"+(part.category||"Ongekategoriseer");m.set(key,(m.get(key)||0)+Number(part.amount||0));}return [...m].map(([key,amount])=>{const i=key.indexOf("|");return {direction:key.slice(0,i),category:key.slice(i+1),amount};}).sort((a,b)=>b.amount-a.amount);},[yearTransactions]);
+ const [zipping,setZipping]=useState(false);
+ async function downloadBookkeeperZip(){
+  setZipping(true);
+  try{
+   const accounts=new Map((accountsQ.data||[]).map(a=>[a.id,a.name]));
+   const headers=["Datum","Beskrywing","Kategorie","Klassifikasie","Geld in/uit","Bedrag","Rekening"];
+   const rows=yearTransactions.flatMap(tx=>transactionParts(tx).map(part=>[tx.date,tx.description||tx.party,part.category,part.classification,tx.direction==="in"?"Geld In":tx.direction==="out"?"Geld Uit":tx.direction,Number(part.amount||0).toFixed(2),accounts.get(tx.account_id)||""]));
+   const monthly=[["Maand","Inkomste","Uitgawes","Fooie","Netto wins"],...monthlyRows.map(r=>[r.month,r.income.toFixed(2),r.expenses.toFixed(2),r.fees.toFixed(2),r.profit.toFixed(2)])];
+   const categories=[["Rigting","Kategorie","Bedrag"],...annualCategoryRows.map(r=>[r.direction==="in"?"Geld In":"Geld Uit",r.category,r.amount.toFixed(2)])];
+   const summary=["Biz Snapshot SA – Boekhouer-pakket",`Besigheid: ${activeBusiness?.name||""}`,`Finansiële jaar: ${fyFrom} tot ${fyTo}`,"",`Besigheidsinkomste: ${yearTotals.income.toFixed(2)}`,`Besigheidsuitgawes: ${yearTotals.expenses.toFixed(2)}`,`Fooie: ${yearTotals.fees.toFixed(2)}`,`Netto wins: ${yearTotals.profit.toFixed(2)}`].join("\\r\\n");
+   const manifest=["BIZ SNAPSHOT SA – ZIP MANIFEST",`Business: ${activeBusiness?.name||""}`,`Financial year: ${fyFrom} to ${fyTo}`,`Transactions exported: ${yearTransactions.length}`,"Original receipt files: NOT INCLUDED","Reason: V2 receipt upload/download is not yet connected to secure file storage.","No receipt files were accessible to this export. Do not treat this ZIP as containing original receipts."].join("\\r\\n");
+   const files=[{name:"00-opsomming.txt",data:summary},{name:"01-transaksies.csv",data:csvText([headers,...rows])},{name:"02-maandelikse-verslag.csv",data:csvText(monthly)},{name:"03-kategorie-opsomming.csv",data:csvText(categories)},{name:"MANIFEST-LEES-EERS.txt",data:manifest}];
+   const blob=zipStore(files);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`biz-snapshot-boekhouer-${fyStart}-${fyStart+1}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }finally{setZipping(false);}
+ }
+
  const {income,fees}=businessIncomeAndFees(transactions);const costs=expenseTotals(transactions).business;
  const categoryRows=useMemo(()=>{const m=new Map();for(const tx of transactions)for(const part of transactionParts(tx)){if(part.classification!=="business")continue;const k=tx.direction+"|"+part.category;m.set(k,(m.get(k)||0)+Number(part.amount||0));}return [...m].map(([k,amount])=>{const i=k.indexOf("|");return {direction:k.slice(0,i),category:k.slice(i+1),amount};}).sort((a,b)=>b.amount-a.amount);},[transactions]);
  const saveBill=useMutation({mutationFn:()=>{
@@ -89,6 +121,10 @@ export function ReportsPage(){
    <div className="panel-heading"><div><h2>{language==="en"?"Financial year summary":"Finansiële jaaropsomming"}</h2><p className="muted">{fyFrom} – {fyTo} · {language==="en"?"March to February":"Maart tot Februarie"}</p></div><button className="primary-button" type="button" onClick={()=>window.print()}>{language==="en"?"Print / Save PDF":"Druk / Stoor as PDF"}</button></div>
    {yearTxQ.isLoading?<p className="loading-card">{t("reports.loading")}</p>:yearTxQ.error?<p className="error-note">{yearTxQ.error.message}</p>:<>
     <div className="stats-grid compact-stats"><Stat label={language==="en"?"Business income":"Besigheidsinkomste"} value={yearTotals.income}/><Stat label={language==="en"?"Business expenses":"Besigheidsuitgawes"} value={yearTotals.expenses}/><Stat label={language==="en"?"Fees":"Fooie"} value={yearTotals.fees}/><Stat label={language==="en"?"Net profit":"Netto wins"} value={yearTotals.profit} highlight/></div>
+    <h3>{language==="en"?"Annual category breakdown":"Jaarlikse kategorie-opsomming"}</h3>
+    <div className="record-list">{annualCategoryRows.map((r,i)=><div className="record-row" key={r.direction+"-"+r.category}><div><strong>{r.category}</strong><small>{r.direction==="in"?"Geld In":"Geld Uit"}</small></div><b>{formatCurrency(r.amount)}</b></div>)}</div>
+    <div className="form-actions"><button className="primary-button" type="button" onClick={downloadBookkeeperZip} disabled={yearTxQ.isLoading||zipping||!yearTransactions.length}>{zipping?(language==="en"?"Preparing ZIP…":"Berei ZIP voor…"):(language==="en"?"Download bookkeeper ZIP":"Laai boekhouer-ZIP af")}</button></div>
+    <p className="micro-note">{language==="en"?"Important: transaction and report files are included. Original receipt files are not yet connected to secure V2 storage and are therefore listed as missing in the ZIP manifest.":"Belangrik: transaksies en verslaglêers is ingesluit. Oorspronklike strokies is nog nie aan veilige V2-berging gekoppel nie en word dus as ontbrekend in die ZIP-manifes aangedui."}</p>
     <div className="table-wrap"><table className="monthly-financial-table"><thead><tr><th>{language==="en"?"Month":"Maand"}</th><th>{language==="en"?"Income":"Inkomste"}</th><th>{language==="en"?"Expenses":"Uitgawes"}</th><th>{language==="en"?"Fees":"Fooie"}</th><th>{language==="en"?"Profit":"Wins"}</th></tr></thead><tbody>
      {monthlyRows.map((r,i)=><tr key={i}><td>{r.month}</td><td>{formatCurrency(r.income)}</td><td>{formatCurrency(r.expenses)}</td><td>{formatCurrency(r.fees)}</td><td className="money">{formatCurrency(r.profit)}</td></tr>)}
      <tr className="report-total-row"><th>{language==="en"?"Financial year total":"Finansiële jaartotaal"}</th><th>{formatCurrency(yearTotals.income)}</th><th>{formatCurrency(yearTotals.expenses)}</th><th>{formatCurrency(yearTotals.fees)}</th><th>{formatCurrency(yearTotals.profit)}</th></tr>
