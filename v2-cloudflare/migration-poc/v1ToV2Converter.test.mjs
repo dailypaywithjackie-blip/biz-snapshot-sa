@@ -20,7 +20,7 @@ const fixture = {
   transactions: [
     { id: "income-1", accountId: "old-account", type: "income", date: "2026-09-18", party: "Kliënt A", purpose: "Digitale produk", category: "Digitale produkte", gross: 5500, fees: 50, status: "received" },
     { id: "income-2", accountId: "old-account", type: "income", date: "2026-09-19", party: "Kliënt B", purpose: "Uitstaande werk", category: "Dienste", gross: 1000, fees: 0, status: "outstanding" },
-    { id: "expense-1", accountId: "old-account", type: "expense", date: "2026-10-27", party: "Verskaffer", purpose: "Tikwerk", category: "Kantoor", amount: 150, classification: "business", status: "paid", method: "EFT", note: "Oorspronklike nota" },
+    { id: "expense-1", accountId: "old-account", type: "expense", date: "2026-10-27", party: "Verskaffer", purpose: "Tikwerk", category: "Kantoor", amount: 150, classification: "business", status: "paid", method: "EFT", note: "Oorspronklike nota", receiptId: "receipt-1" },
     { id: "expense-2", accountId: "old-account", type: "expense", date: "2026-10-28", party: "Persoonlik", purpose: "Huishouding", category: "Persoonlik", amount: 200, classification: "personal", status: "paid" }
   ],
   months: [{ id: "old-account_2026_8", accountId: "old-account", year: 2026, month: 8, bankChecked: true }],
@@ -74,6 +74,16 @@ test("flags receipts as pending instead of pretending they were uploaded", () =>
   assert.equal(plan.receiptsPending[0].hasFileData, true);
   assert.equal(plan.safeToWriteAutomatically, false);
   assert.equal(plan.warnings.some(item => item.includes("R2")), true);
+});
+
+test("keeps V1 receipt bytes in the browser plan and maps the related V2 expense", () => {
+  const plan = buildV2MigrationPlan(fixture);
+  assert.equal(plan.receiptUploads.length, 1);
+  assert.equal(plan.receiptUploads[0].hasFileData, true);
+  assert.equal(plan.receiptUploads[0].blobData, "data:image/jpeg;base64,AAAA");
+  assert.equal(plan.receiptUploads[0].transaction_id, plan.transactions[2].id);
+  assert.equal(plan.receiptsPending[0].blobData, undefined);
+  assert.equal(plan.receiptsPending[0].transaction_id, plan.transactions[2].id);
 });
 
 test("rejects duplicate transaction IDs", () => {
