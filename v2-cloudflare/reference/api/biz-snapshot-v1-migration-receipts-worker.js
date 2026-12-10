@@ -158,6 +158,14 @@ async function importReceipt(request, env, session) {
     if (Number(currentObject.size) !== Number(file.size)) {
       throw serviceError("A receipt with this migration ID already exists with a different file size.", 409);
     }
+    // Recover safely if a previous attempt stored the R2 object but failed
+    // before the D1 metadata insert completed.
+    if (!existing) {
+      await env.DB.prepare(
+        "INSERT INTO receipt_files (id, owner_id, business_id, transaction_id, object_key, file_name, mime_type, size_bytes) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(receiptId, session.user_id, businessId, transactionId, objectKey, filename, mimeType, file.size).run();
+    }
     return json({
       ok: true,
       data: {
