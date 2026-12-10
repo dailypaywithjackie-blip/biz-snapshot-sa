@@ -37,9 +37,7 @@ function json(data, status = 200, headers = {}) {
 }
 
 function serviceError(message, status = 400) {
-  const error = new Error(message);
-  error.status = status;
-  return error;
+  return Object.assign(new Error(message), { status });
 }
 
 async function sha256(value) {
