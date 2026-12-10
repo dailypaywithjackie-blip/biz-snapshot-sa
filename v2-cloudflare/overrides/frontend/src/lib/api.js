@@ -1,5 +1,36 @@
-export const AUTH_API_BASE = "https://biz-snapshot-v2-auth.dailypaywithjackie.workers.dev";
-export const DATA_API_BASE = "https://biz-snapshot-v2-api.dailypaywithjackie.workers.dev";
+// ISOLATED MIGRATION TEST ONLY.
+// All service URLs must be explicitly supplied by the isolated test build.
+// Deliberately no production fallbacks: a missing setting must fail closed.
+const TEST_ENV = import.meta.env || {};
+
+function requireIsolatedTestUrl(name) {
+  const value = String(TEST_ENV[name] || "").trim();
+  if (!value) {
+    throw new Error(`Isolated migration test is not configured: ${name} is missing.`);
+  }
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`Isolated migration test has an invalid URL for ${name}.`);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(`Isolated migration test requires HTTPS for ${name}.`);
+  }
+  const blockedProductionHosts = new Set([
+    "biz-snapshot-v2-auth.dailypaywithjackie.workers.dev",
+    "biz-snapshot-v2-api.dailypaywithjackie.workers.dev",
+    "biz-snapshot-v1-migration-receipts-test.dailypaywithjackie.workers.dev",
+  ]);
+  if (blockedProductionHosts.has(parsed.host.toLowerCase())) {
+    throw new Error(`Production service URL blocked in isolated migration test: ${name}.`);
+  }
+  return value.replace(/\/$/, "");
+}
+
+export const AUTH_API_BASE = requireIsolatedTestUrl("VITE_MIGRATION_TEST_AUTH_API");
+export const DATA_API_BASE = requireIsolatedTestUrl("VITE_MIGRATION_TEST_DATA_API");
+export const RECEIPT_MIGRATION_API_BASE = requireIsolatedTestUrl("VITE_MIGRATION_TEST_RECEIPTS_API");
 
 const TOKEN_KEY = "bizSnapshotV2.sessionToken";
 const DEVICE_KEY = "bizSnapshotV2.deviceId";
@@ -73,9 +104,6 @@ export async function dataRequest(path, options = {}) {
   }
 }
 
-
-export const RECEIPT_MIGRATION_API_BASE =
-  "https://biz-snapshot-v1-migration-receipts-test.dailypaywithjackie.workers.dev";
 
 export async function uploadReceiptFile({ businessId, transactionId, receiptId, file, filename }) {
   const token = getSessionToken();
