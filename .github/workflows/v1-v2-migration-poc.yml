@@ -1,0 +1,24 @@
+name: V1 to V2 migration proof-of-concept tests
+
+on:
+  push:
+    branches:
+      - v2-v1-migration-poc
+    paths:
+      - "v2-cloudflare/migration-poc/**"
+      - ".github/workflows/v1-v2-migration-poc.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  converter-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run migration mapping tests
+        working-directory: v2-cloudflare/migration-poc
+        run: node --test v1ToV2Converter.test.mjs
