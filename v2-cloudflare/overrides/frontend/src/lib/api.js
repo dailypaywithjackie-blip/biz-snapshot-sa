@@ -120,3 +120,60 @@ export async function uploadReceiptFile({ businessId, transactionId, receiptId, 
   }
   return payload.data;
 }
+
+
+function expireReceiptSession() {
+  setSessionToken("");
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("biz-snapshot:session-expired"));
+  }
+}
+
+export async function listReceiptFiles({ businessId }) {
+  const token = getSessionToken();
+  if (!token) throw new Error("Your session has expired. Please sign in again.");
+  try {
+    const result = await request(
+      RECEIPT_MIGRATION_API_BASE,
+      "/api/receipts?business_id=" + encodeURIComponent(String(businessId || "")),
+      { token }
+    );
+    return result.data || [];
+  } catch (error) {
+    if (error?.status === 401) expireReceiptSession();
+    throw error;
+  }
+}
+
+export async function downloadReceiptFile(receiptId) {
+  const token = getSessionToken();
+  if (!token) throw new Error("Your session has expired. Please sign in again.");
+
+  let response;
+  try {
+    response = await fetch(
+      RECEIPT_MIGRATION_API_BASE + "/api/receipts/" + encodeURIComponent(String(receiptId || "")) + "/file",
+      {
+        method: "GET",
+        mode: "cors",
+        credentials: "omit",
+        headers: { Authorization: "Bearer " + token },
+      }
+    );
+  } catch {
+    throw new Error("Could not connect to the isolated receipt test service.");
+  }
+
+  if (!response.ok) {
+    let message = "Receipt download failed (" + response.status + ").";
+    try {
+      const payload = await response.json();
+      if (payload?.error) message = payload.error;
+    } catch {}
+    if (response.status === 401) expireReceiptSession();
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return response.blob();
+}
