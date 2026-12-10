@@ -226,6 +226,7 @@ export function buildV2MigrationPlan(data) {
     account,
     transactions,
     appSettings,
+    receiptUploads,
     receiptsPending,
     summary: {
       transactionCount: transactions.length,
