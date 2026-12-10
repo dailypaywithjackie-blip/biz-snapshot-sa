@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
+import { V1MigrationPanel } from "@/components/V1MigrationPanel";
 
 function displayDate(value, language) {
   if (!value) return "—";
@@ -92,6 +93,8 @@ export function SettingsPage() {
         {save.error && <p className="error-note">{save.error.message}</p>}
         {save.isSuccess && <p className="notice">{t("settings.saved")}</p>}
       </section>
+
+      <V1MigrationPanel language={language} />
 
       <section className="panel">
         <div className="panel-heading"><div><h2>{t("devices.title")}</h2><p className="muted">{t("devices.subtitle")}</p></div>
