@@ -15,7 +15,7 @@ export function ReportsPage(){
  const [paying,setPaying]=useState("");const [payment,setPayment]=useState({amount:"",date:now.toISOString().slice(0,10),account_id:"",reference:""});
  const fyStart = new Date().getMonth()+1 >= 3 ? new Date().getFullYear() : new Date().getFullYear()-1;
  const fyFrom = `${fyStart}-03-01`;
- const fyTo = `${fyStart+1}-02-28`;
+ const fyTo = new Date(fyStart+1,2,0).toISOString().slice(0,10);
  const yearTxQ=useQuery({queryKey:["report-financial-year",id,fyFrom,fyTo],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filter({business_id:id,date:{$gte:fyFrom,$lte:fyTo}},"date")});
  const txQ=useQuery({queryKey:["report-transactions",id,from,to],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filter({business_id:id,date:{$gte:from,$lte:to}},"date")});
  const invoicesQ=useQuery({queryKey:["report-invoices",id],enabled:Boolean(id),queryFn:()=>base44.entities.Invoice.filter({business_id:id},"-issue_date")});
