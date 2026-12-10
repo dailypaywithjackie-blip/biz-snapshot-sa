@@ -110,7 +110,7 @@ async function sendOtpEmail(env, email, code) {
   if (!response.ok) {
     // Do not log email addresses, OTPs, API keys, or provider response bodies.
     console.error("Resend email request failed", response.status);
-    throw new Error("Email delivery failed");
+    throw new Error(`Email provider rejected request (HTTP ${response.status})`);
   }
 }
 
@@ -154,9 +154,11 @@ async function requestOtp(request, env, headers) {
 
   try {
     await sendOtpEmail(env, email, code);
-  } catch {
+  } catch (error) {
     await env.DB.prepare(`UPDATE email_otps SET consumed_at = ? WHERE id = ?`).bind(new Date().toISOString(), otpId).run();
-    return json({ ok: false, error: "We could not send the email. Please try again later." }, 502, headers);
+    const detail = String(error?.message || "");
+    const safeDetail = /^Email provider rejected request \(HTTP \d{3}\)$/.test(detail) ? detail : "Email delivery failed";
+    return json({ ok: false, error: safeDetail }, 502, headers);
   }
 
   return json(generic, 200, headers);
