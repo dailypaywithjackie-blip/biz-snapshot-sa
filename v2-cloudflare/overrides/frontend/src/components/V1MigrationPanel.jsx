@@ -108,14 +108,14 @@ export function V1MigrationPanel({ language = "af" }) {
             </div>
           )}
           <label className="checkbox-row">
-            <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy || Boolean(result)} />
+            <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy || Boolean(result?.completed)} />
             <span>{en
               ? "I understand this creates a separate [MIGRATION TEST] business in my V2 account. It will not replace my existing business or change V1."
               : "Ek verstaan dit skep ’n aparte [MIGRASIE-TOETS]-besigheid in my V2-rekening. Dit vervang nie my bestaande besigheid of verander V1 nie."}</span>
           </label>
           <div className="form-actions">
-            <button className="primary-button" type="button" onClick={runImport} disabled={!confirmed || busy || Boolean(result)}>
-              {busy ? (en ? "Importing and checking…" : "Voer in en kontroleer…") : (en ? "Run V2 test import" : "Begin V2-toetsinvoer")}
+            <button className="primary-button" type="button" onClick={runImport} disabled={!confirmed || busy || Boolean(result?.completed)}>
+              {busy ? (en ? "Importing and checking…" : "Voer in en kontroleer…") : result && !result.completed ? (en ? "Retry unfinished records" : "Hervat onvoltooide rekords") : (en ? "Run V2 test import" : "Begin V2-toetsinvoer")}
             </button>
           </div>
         </>
@@ -128,15 +128,43 @@ export function V1MigrationPanel({ language = "af" }) {
         </div>
       )}
       {result && (
-        <div className="notice">
-          <strong>{en ? "V2 test import verified successfully." : "V2-toetsinvoer is suksesvol geverifieer."}</strong>
-          <p>{en ? "Test business:" : "Toetsbesigheid:"} <strong>{result.business.name}</strong></p>
-          <p>{en ? "Transactions verified:" : "Transaksies geverifieer:"} {result.verification.transactionCount} / {result.verification.expectedTransactions}</p>
+        <div className={result.completed ? "notice" : "notice warn"}>
+          <strong>{result.completed
+            ? (en ? "V2 test import verified successfully." : "V2-toetsinvoer is suksesvol geverifieer.")
+            : (en ? "The import is partially complete. Existing records are safe; retry will skip them." : "Die invoer is gedeeltelik voltooi. Bestaande rekords is veilig; ’n herhaling sal hulle oorslaan.")}</strong>
+          <p>{en ? "Test business:" : "Toetsbesigheid:"} <strong>{result.business?.name || "[MIGRASIE-TOETS]"}</strong></p>
+          <p>{en ? "Transactions in V2:" : "Transaksies in V2:"} {result.verification.transactionCount} / {result.verification.expectedTransactions}</p>
+          <p>{en ? "Added this attempt:" : "Hierdie poging bygevoeg:"} {result.transactionCreated}</p>
+          <p>{en ? "Already present and skipped:" : "Reeds teenwoordig en oorgeslaan:"} {result.transactionSkipped}</p>
           <p>{en ? "Income received:" : "Inkomste ontvang:"} {money(result.totals.incomeReceived, language)}</p>
           <p>{en ? "Business expenses:" : "Besigheidsuitgawes:"} {money(result.totals.businessExpenses, language)}</p>
           <p>{en ? "Personal expenses:" : "Persoonlike uitgawes:"} {money(result.totals.personalExpenses, language)}</p>
-          <p>{en ? "Existing records skipped on retry:" : "Bestaande rekords oorgeslaan by ’n herhaling:"} {result.transactionSkipped}</p>
+          <p>{en ? "Settings saved:" : "Instellings gestoor:"} {result.verification.settingsCount} / {result.verification.expectedSettings}</p>
           <p>{en ? "Receipt files still pending R2 upload:" : "Strokies wat nog vir R2-oplaai wag:"} {result.receiptsPending.length}</p>
+          {result.failedTransactions?.length > 0 && (
+            <div>
+              <strong>{en ? "Transactions needing attention:" : "Transaksies wat aandag nodig het:"}</strong>
+              <ul>
+                {result.failedTransactions.slice(0, 10).map((item) => (
+                  <li key={item.id || item.rowNumber}>
+                    {en ? "V1 row" : "V1-ry"} {item.rowNumber}: {item.date || "—"} · {item.description} · {money(item.amount, language)}
+                    <br />{en ? "Type / class / status:" : "Tipe / klas / status:"} {item.direction} / {item.classification} / {item.status}
+                    <br />{en ? "API response:" : "API-antwoord:"} {item.reason}
+                  </li>
+                ))}
+              </ul>
+              {result.failedTransactions.length > 10 && <p>{en ? "More failed rows are available after retry." : "Nog foutiewe rekords kan ná hervatting gewys word."}</p>}
+            </div>
+          )}
+          {result.failedSettings?.length > 0 && (
+            <div>
+              <strong>{en ? "Settings needing attention:" : "Instellings wat aandag nodig het:"}</strong>
+              <ul>{result.failedSettings.map(item => <li key={item.settingKey}>{item.settingKey}: {item.reason}</li>)}</ul>
+            </div>
+          )}
+          {result.verificationErrors?.length > 0 && (
+            <ul>{result.verificationErrors.map((item, index) => <li key={index}>{item}</li>)}</ul>
+          )}
         </div>
       )}
       <p className="micro-note">
