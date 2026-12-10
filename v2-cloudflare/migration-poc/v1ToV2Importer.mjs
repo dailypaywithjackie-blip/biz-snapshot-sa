@@ -174,6 +174,8 @@ export async function importV1PlanToV2(plan, entities, { onProgress = () => {} }
 
   return {
     completed,
+    sourceTransactionCount: plan.transactions.length,
+    eligibleTransactionCount: importableTransactions.length,
     business: savedBusiness,
     businessCreated,
     accountCreated: accountResult.created,
