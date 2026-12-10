@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { importV1PlanToV2 } from "./v1ToV2Importer.mjs";
+
+function memoryEntities() {
+  const stores = {
+    Business: new Map(),
+    Account: new Map(),
+    Transaction: new Map(),
+    AppSetting: new Map(),
+  };
+  const entity = name => ({
+    async get(id) { return stores[name].get(id) || null; },
+    async create(value) {
+      if (stores[name].has(value.id)) throw new Error("duplicate id");
+      stores[name].set(value.id, structuredClone(value));
+      return value;
+    },
+    async filter(filters = {}) {
+      return [...stores[name].values()].filter(row => Object.entries(filters).every(([key, value]) => row[key] === value));
+    },
+  });
+  return {
+    stores,
+    entities: Object.fromEntries(Object.keys(stores).map(name => [name, entity(name)])),
+  };
+}
+
+const planFixture = () => {
+  const businessId = "v1biz_test";
+  const transactions = [
+    { id: "t1", business_id: businessId, account_id: "a1", direction: "in", status: "paid", amount: 1000, fees: 20, expense_type: "business" },
+    { id: "t2", business_id: businessId, account_id: "a1", direction: "in", status: "outstanding", amount: 250, fees: 0, expense_type: "business" },
+    { id: "t3", business_id: businessId, account_id: "a1", direction: "out", status: "paid", amount: 100, fees: 0, expense_type: "business" },
+    { id: "t4", business_id: businessId, account_id: "a1", direction: "out", status: "paid", amount: 50, fees: 0, expense_type: "personal" },
+  ];
+  return {
+    business: { id: businessId, name: "Jackie Toets", language: "af" },
+    account: { id: "a1", business_id: businessId, name: "V1 ingevoerde rekening", opening_balance: 0 },
+    transactions,
+    appSettings: [{ id: "s1", business_id: businessId, setting_key: "old_month", setting_value: "{\"bankChecked\":true}" }],
+    receiptsPending: [{ id: "r1", hasFileData: true }],
+    summary: { transactionCount: 4, monthCheckCount: 1, receiptCount: 1, receiptsWithFileData: 1, incomeReceived: 980, outstandingIncome: 250, businessExpenses: 100, personalExpenses: 50, profit: 880 },
+    safeToWriteAutomatically: false,
+  };
+};
+
+test("writes a test business, account, transactions and settings, then verifies totals", async () => {
+  const db = memoryEntities();
+  const result = await importV1PlanToV2(planFixture(), db.entities);
+  assert.equal(result.business.name, "[MIGRASIE-TOETS] Jackie Toets");
+  assert.equal(result.businessCreated, true);
+  assert.equal(result.transactionCreated, 4);
+  assert.equal(result.transactionSkipped, 0);
+  assert.deepEqual(result.totals, { incomeReceived: 980, outstandingIncome: 250, businessExpenses: 100, personalExpenses: 50 });
+  assert.equal(result.verification.transactionCount, 4);
+});
+
+test("a retry skips rows already present instead of duplicating them", async () => {
+  const db = memoryEntities();
+  const plan = planFixture();
+  await importV1PlanToV2(plan, db.entities);
+  const result = await importV1PlanToV2(plan, db.entities);
+  assert.equal(result.businessCreated, false);
+  assert.equal(result.transactionCreated, 0);
+  assert.equal(result.transactionSkipped, 4);
+  assert.equal(db.stores.Transaction.size, 4);
+});
+
+test("stops if the derived business ID belongs to a different business", async () => {
+  const db = memoryEntities();
+  await db.entities.Business.create({ id: "v1biz_test", name: "Existing customer's real business" });
+  await assert.rejects(() => importV1PlanToV2(planFixture(), db.entities), /ander naam/);
+  assert.equal(db.stores.Transaction.size, 0);
+});
