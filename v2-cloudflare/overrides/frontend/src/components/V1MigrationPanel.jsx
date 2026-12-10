@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { buildV2MigrationPlan, validateV1Backup } from "../../../migration-poc/v1ToV2Converter.mjs";
 import { importV1PlanToV2 } from "../../../migration-poc/v1ToV2Importer.mjs";
@@ -23,6 +24,7 @@ function money(value, language) {
 
 export function V1MigrationPanel({ language = "af" }) {
   const en = language === "en";
+  const queryClient = useQueryClient();
   const [plan, setPlan] = useState(null);
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
@@ -118,7 +120,13 @@ export function V1MigrationPanel({ language = "af" }) {
       setReceiptUploadResults([...uploaded]);
     }
     setReceiptBusy(false);
+    await queryClient.invalidateQueries({ queryKey: ["v1-imported-receipts", plan.business.id] });
   }
+
+  const successfulReceiptIds = new Set(receiptUploadResults.filter(item => item.ok).map(item => item.id));
+  const pendingReceiptCount = plan?.receiptsPending
+    ? plan.receiptsPending.filter(item => !successfulReceiptIds.has(item.id)).length
+    : (result?.receiptsPending?.length || 0);
 
   return (
     <section className="panel">
@@ -196,7 +204,7 @@ export function V1MigrationPanel({ language = "af" }) {
           <p>{en ? "Business expenses:" : "Besigheidsuitgawes:"} {money(result.totals.businessExpenses, language)}</p>
           <p>{en ? "Personal expenses:" : "Persoonlike uitgawes:"} {money(result.totals.personalExpenses, language)}</p>
           <p>{en ? "Settings saved:" : "Instellings gestoor:"} {result.verification.settingsCount} / {result.verification.expectedSettings}</p>
-          <p>{en ? "Receipt files still pending R2 upload:" : "Strokies wat nog vir R2-oplaai wag:"} {result.receiptsPending.length}</p>
+          <p>{en ? "Receipt files still pending R2 upload:" : "Strokies wat nog vir R2-oplaai wag:"} {pendingReceiptCount}</p>
           {result.completed && (plan.receiptUploads || []).length > 0 && (
             <div className="notice">
               <strong>{en ? "Receipt files are ready for the separate test storage." : "Die kwitansies is gereed vir die aparte toetsberging."}</strong>
