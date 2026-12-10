@@ -4,6 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { V1MigrationPanel } from "@/components/V1MigrationPanel";
+import { V1MonthHistoryPanel } from "@/components/V1MonthHistoryPanel";
 
 function displayDate(value, language) {
   if (!value) return "—";
@@ -95,6 +96,7 @@ export function SettingsPage() {
       </section>
 
       <V1MigrationPanel language={language} />
+      <V1MonthHistoryPanel businessId={activeBusiness.id} language={language} />
 
       <section className="panel">
         <div className="panel-heading"><div><h2>{t("devices.title")}</h2><p className="muted">{t("devices.subtitle")}</p></div>
