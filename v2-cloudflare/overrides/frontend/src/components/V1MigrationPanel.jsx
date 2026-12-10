@@ -130,10 +130,10 @@ export function V1MigrationPanel({ language = "af" }) {
       {result && (
         <div className={result.completed ? "notice" : "notice warn"}>
           <strong>{result.completed
-            ? (en ? "V2 test import verified successfully." : "V2-toetsinvoer is suksesvol geverifieer.")
+            ? (en ? "V2 test import verified. Zero-value rows were not imported." : "V2-toetsinvoer is geverifieer. R0,00-rye is nie ingevoer nie.")
             : (en ? "The import is partially complete. Existing records are safe; retry will skip them." : "Die invoer is gedeeltelik voltooi. Bestaande rekords is veilig; ’n herhaling sal hulle oorslaan.")}</strong>
           <p>{en ? "Test business:" : "Toetsbesigheid:"} <strong>{result.business?.name || "[MIGRASIE-TOETS]"}</strong></p>
-          <p>{en ? "Transactions in V2:" : "Transaksies in V2:"} {result.verification.transactionCount} / {result.verification.expectedTransactions}</p>
+          <p>{en ? "Transactions imported into V2:" : "Transaksies na V2 ingevoer:"} {result.verification.transactionCount} / {result.sourceTransactionCount}</p>
           <p>{en ? "Added this attempt:" : "Hierdie poging bygevoeg:"} {result.transactionCreated}</p>
           <p>{en ? "Already present and skipped:" : "Reeds teenwoordig en oorgeslaan:"} {result.transactionSkipped}</p>
           <p>{en ? "Income received:" : "Inkomste ontvang:"} {money(result.totals.incomeReceived, language)}</p>
@@ -141,6 +141,21 @@ export function V1MigrationPanel({ language = "af" }) {
           <p>{en ? "Personal expenses:" : "Persoonlike uitgawes:"} {money(result.totals.personalExpenses, language)}</p>
           <p>{en ? "Settings saved:" : "Instellings gestoor:"} {result.verification.settingsCount} / {result.verification.expectedSettings}</p>
           <p>{en ? "Receipt files still pending R2 upload:" : "Strokies wat nog vir R2-oplaai wag:"} {result.receiptsPending.length}</p>
+          {result.excludedZeroAmountTransactions?.length > 0 && (
+            <div className="notice warn">
+              <strong>{en ? "Zero-value V1 rows were kept out of the V2 ledger." : "V1-rye met R0,00 is nie na die V2-grootboek gestuur nie."}</strong>
+              <p>{en
+                ? "The live V2 database requires a transaction amount greater than R0.00. These source rows remain in your original V1 backup and were not changed to an invented amount."
+                : "Die V2-databasis vereis 'n transaksiebedrag groter as R0,00. Hierdie bronrye bly in jou oorspronklike V1-rugsteun en is nie na 'n opgemaakte bedrag verander nie."}</p>
+              <ul>
+                {result.excludedZeroAmountTransactions.map(item => (
+                  <li key={item.id || item.rowNumber}>
+                    {en ? "V1 row" : "V1-ry"} {item.rowNumber}: {item.date || "—"} · {item.description} · {money(item.amount, language)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {result.failedTransactions?.length > 0 && (
             <div>
               <strong>{en ? "Transactions needing attention:" : "Transaksies wat aandag nodig het:"}</strong>
