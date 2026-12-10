@@ -33,6 +33,9 @@ jobs:
         run: |
           node --input-type=module --check < v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js
           node --input-type=module --check < v2-cloudflare/reference/api/biz-snapshot-v1-migration-receipts-worker.js
+          node --input-type=module --check < v2-cloudflare/migration-poc/workers/biz-snapshot-migration-test-auth-worker.js
+          node --input-type=module --check < v2-cloudflare/migration-poc/workers/biz-snapshot-migration-test-data-worker.js
+          node --input-type=module --check < v2-cloudflare/migration-poc/workers/biz-snapshot-migration-test-receipts-worker.js
       - name: Verify preview cannot fall back to production APIs
         run: |
           grep -q 'VITE_MIGRATION_TEST_AUTH_API' v2-cloudflare/overrides/frontend/src/lib/api.js
