@@ -1,38 +1,53 @@
-# V1 → V2 migration proof of concept
+# V1 → V2 migration — isolated test branch
 
-This work is isolated on branch `v2-v1-migration-poc`. It is a preview/testing branch only; it is not the production branch and must not be merged to `main`.
+This branch is for isolated testing only. It must not be merged into production until all acceptance tests pass and Jackie explicitly approves.
 
-## What is implemented
+## Safety boundary — mandatory
 
-- Reads and validates the V1 JSON backup.
-- Converts V1 business settings, income/expense rows, reserve balances and month checks into the current V2 Data API format.
-- Keeps income gross amounts and transaction fees separate.
-- Preserves payment method and receipt references in the transaction note until V2 has dedicated fields and secure receipt storage.
-- Shows a local preview before any data is sent to V2.
-- Adds a V1 migration test panel to the V2 Settings screen on this isolated branch.
-- Only after a user selects the file, reviews the preview and ticks the confirmation box does the tool create a clearly named `[MIGRASIE-TOETS]` business in that user's V2 account.
-- Checks for existing IDs before each create so an interrupted test can be resumed without creating duplicate rows.
-- Verifies the test business, account, transaction count, settings count and financial totals after import.
-- Preserves V1 set-aside balances and month check history as AppSettings.
-- Shows imported V1 month bank-check marks in a read-only section in V2 Settings. The original V1 marks are displayed separately from V2's current month workflow.
+- Use only the separate Cloudflare D1 database `biz-snapshot-migration-test`.
+- Use separate test Auth, Data API and Receipt Workers.
+- Use a separate private R2 bucket for test receipt files.
+- Do not bind any test Worker to `biz-snapshot-data`, `biz-snapshot-licenses`, or any production bucket.
+- Do not deploy or change the existing production Auth Worker, Data API Worker, licence Worker, D1 databases, or V1 app.
+- Do not use the production licence database for test sign-in. Test entitlements must be synthetic and isolated in a test-only licence store.
+- The frontend must fail closed when any test URL or test binding is missing. No production fallback is permitted.
 
-## Preview connection fix
+## Existing POC status
 
-The V2 Data API Worker originally allowed only a small fixed list of Pages origins. It now also allows HTTPS preview origins only from this exact Cloudflare Pages project: `*.biz-snapshot-sa-v2.pages.dev`. Unrelated Pages sites remain blocked.
+- V1 JSON validation and conversion are implemented.
+- A local preview is shown before import.
+- The importer creates a clearly named `[MIGRASIE-TOETS]` business and checks for existing IDs before retrying.
+- The V2 Data API contains mappings between frontend fields and the actual D1 column names.
+- Receipt conversion recognises receipt metadata and file data, but receipt upload has not yet been proven end-to-end in an isolated environment.
+- The original POC receipt Worker and README were written with a binding to the existing production D1 database. **That configuration is prohibited and must not be deployed.** The receipt Worker must be changed to use the test D1 only.
+- The original POC Data API source contains production CORS configuration and must be copied/adapted as a separate test Worker. Do not deploy it over the production Worker.
+- The original OTP Auth Worker checks a licence D1 binding. A test-specific version must use a separate test entitlement store and the test D1. Never point it at production licence storage.
 
-**This is a Data API Worker source change, not a Pages-only change.** It must be deployed separately to the existing `biz-snapshot-v2-api` Worker before the migration preview can load data. Use the complete source at `reference/api/biz-snapshot-v2-api-worker.js`, preserve its existing binding `DB → biz-snapshot-data`, and deploy. Do not modify the Auth Worker or either licence database.
+## Confirmed live schema details supplied for compatibility review
 
-## What is not yet implemented
+The following table definitions have been checked against the existing V2 D1 schema by read-only queries: `app_users`, `app_sessions`, `businesses`, `bank_accounts`, `categories`, `transactions`, `app_settings`, and `receipt_files`.
 
-- Receipt bytes are held only in the browser migration plan and are sent only after the user clicks the receipt-upload button.
-- Receipt upload/download is provided by a separate Worker source at `reference/api/biz-snapshot-v1-migration-receipts-worker.js`; it is not the production Data API Worker.
-- Deploy that source as a new Worker with D1 binding `DB -> biz-snapshot-data` and R2 binding `TEST_RECEIPTS -> a new private test-only bucket`. The Worker allows only the fixed migration Pages branch origin and businesses whose names start with `[MIGRASIE-TOETS]`.
-- The frontend upload client targets `biz-snapshot-v1-migration-receipts-test.dailypaywithjackie.workers.dev`. Create and bind that new Worker before testing receipt uploads. Keep the original V1 backup.
-- The import panel exists only on this isolated preview branch and has not yet been run against live D1.
-- It does not modify an existing V2 business or delete/alter V1 data.
-- It does not mark an existing V1 customer as entitled to V2; entitlement remains a separate verified-purchase rule.
+Important live column names include:
+- `bank_accounts.account_name`, `account_type`, `opening_balance_cents`
+- `transactions.transaction_date`, `transaction_type`, `amount_cents`, `fees_cents`
+- `app_settings.setting_key`, `setting_value`
+- `receipt_files.object_key`, `file_name`, `mime_type`, `size_bytes`
 
-## Tests and build
+Do not assume the older schema snapshot in `schema/V2_DATABASE_SCHEMA.sql` is identical to the current live schema. The current live definitions take precedence for test compatibility.
+
+## Required before deployment
+
+1. Prepare a test-only D1 schema matching the verified live schema and any additional tables required by the test Workers.
+2. Prepare a test-only Auth Worker with synthetic test entitlements; no production licence binding.
+3. Prepare a test-only Data API Worker bound only to `biz-snapshot-migration-test`.
+4. Prepare a test-only Receipt Worker bound only to `biz-snapshot-migration-test` and a new private test R2 bucket.
+5. Configure the frontend with the three test Worker URLs. Confirm all production hosts are rejected.
+6. Run unit tests and build checks.
+7. Deploy only to test resources, then verify two test users cannot read or modify each other's businesses, transactions, settings, or receipts.
+8. Verify import, retry/resume, existing V2 data preservation, transaction totals, and receipt upload/download.
+9. Only after every test passes may a separate production implementation be planned. No production deployment is authorised by this README.
+
+## Test commands
 
 ```bash
 node --test v1ToV2Converter.test.mjs v1ToV2Importer.test.mjs
@@ -40,4 +55,4 @@ node --input-type=module --check < ../reference/api/biz-snapshot-v2-api-worker.j
 bash v2-cloudflare/build-frontend.sh
 ```
 
-A successful build is not a live database migration test.
+A successful build is not a live isolated database test.
