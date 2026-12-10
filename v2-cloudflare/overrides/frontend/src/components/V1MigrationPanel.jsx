@@ -2,6 +2,16 @@ import { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { buildV2MigrationPlan, validateV1Backup } from "../../../migration-poc/v1ToV2Converter.mjs";
 import { importV1PlanToV2 } from "../../../migration-poc/v1ToV2Importer.mjs";
+import { uploadReceiptFile } from "@/lib/api";
+
+function dataUrlToBlob(value, fallbackType) {
+  const match = /^data:([^;,]+)?;base64,([\s\S]*)$/.exec(String(value || ""));
+  if (!match) throw new Error("The receipt backup data is not a valid base64 data URL.");
+  const binary = atob(match[2]);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: match[1] || fallbackType || "application/octet-stream" });
+}
 
 function money(value, language) {
   return new Intl.NumberFormat(language === "en" ? "en-ZA" : "af-ZA", {
@@ -21,11 +31,14 @@ export function V1MigrationPanel({ language = "af" }) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptUploadResults, setReceiptUploadResults] = useState([]);
 
   async function chooseBackup(event) {
     const file = event.target.files?.[0];
     setPlan(null);
     setResult(null);
+    setReceiptUploadResults([]);
     setError("");
     setProgress(null);
     setConfirmed(false);
@@ -52,6 +65,7 @@ export function V1MigrationPanel({ language = "af" }) {
     setBusy(true);
     setError("");
     setResult(null);
+    setReceiptUploadResults([]);
     try {
       const imported = await importV1PlanToV2(plan, base44.entities, {
         onProgress: value => setProgress(value),
@@ -62,6 +76,48 @@ export function V1MigrationPanel({ language = "af" }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function uploadV1Receipts() {
+    if (!plan || !result?.completed || receiptBusy) return;
+    const files = (plan.receiptUploads || []).filter(item => item.hasFileData && item.blobData);
+    if (!files.length) {
+      setError(en ? "No receipt file data was found in this backup." : "Geen kwitansielêerdata is in hierdie rugsteun gevind nie.");
+      return;
+    }
+
+    setReceiptBusy(true);
+    setReceiptUploadResults([]);
+    const uploaded = [];
+    for (let index = 0; index < files.length; index += 1) {
+      const receipt = files[index];
+      try {
+        const blob = dataUrlToBlob(receipt.blobData, receipt.type);
+        const saved = await uploadReceiptFile({
+          businessId: plan.business.id,
+          transactionId: receipt.transaction_id,
+          receiptId: receipt.id,
+          file: blob,
+          filename: receipt.name,
+        });
+        uploaded.push({
+          id: receipt.id,
+          name: receipt.name,
+          ok: true,
+          alreadyUploaded: Boolean(saved.alreadyUploaded),
+          transactionId: saved.transaction_id || null,
+        });
+      } catch (cause) {
+        uploaded.push({
+          id: receipt.id,
+          name: receipt.name,
+          ok: false,
+          reason: cause?.message || (en ? "Upload failed." : "Oplaai het misluk."),
+        });
+      }
+      setReceiptUploadResults([...uploaded]);
+    }
+    setReceiptBusy(false);
   }
 
   return (
@@ -77,7 +133,7 @@ export function V1MigrationPanel({ language = "af" }) {
       <div className="form-grid">
         <label className="form-field-wide">
           {en ? "Choose your V1 JSON backup" : "Kies jou V1 JSON-rugsteun"}
-          <input type="file" accept=".json,application/json" onChange={chooseBackup} disabled={busy} />
+          <input type="file" accept=".json,application/json" onChange={chooseBackup} disabled={busy || receiptBusy} />
         </label>
       </div>
       {fileName && <p className="micro-note">{en ? "Selected file:" : "Gekose lêer:"} {fileName}</p>}
@@ -108,13 +164,13 @@ export function V1MigrationPanel({ language = "af" }) {
             </div>
           )}
           <label className="checkbox-row">
-            <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy || Boolean(result?.completed)} />
+            <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy || receiptBusy || Boolean(result?.completed)} />
             <span>{en
               ? "I understand this creates a separate [MIGRATION TEST] business in my V2 account. It will not replace my existing business or change V1."
               : "Ek verstaan dit skep ’n aparte [MIGRASIE-TOETS]-besigheid in my V2-rekening. Dit vervang nie my bestaande besigheid of verander V1 nie."}</span>
           </label>
           <div className="form-actions">
-            <button className="primary-button" type="button" onClick={runImport} disabled={!confirmed || busy || Boolean(result?.completed)}>
+            <button className="primary-button" type="button" onClick={runImport} disabled={!confirmed || busy || receiptBusy || Boolean(result?.completed)}>
               {busy ? (en ? "Importing and checking…" : "Voer in en kontroleer…") : result && !result.completed ? (en ? "Retry unfinished records" : "Hervat onvoltooide rekords") : (en ? "Run V2 test import" : "Begin V2-toetsinvoer")}
             </button>
           </div>
@@ -141,6 +197,30 @@ export function V1MigrationPanel({ language = "af" }) {
           <p>{en ? "Personal expenses:" : "Persoonlike uitgawes:"} {money(result.totals.personalExpenses, language)}</p>
           <p>{en ? "Settings saved:" : "Instellings gestoor:"} {result.verification.settingsCount} / {result.verification.expectedSettings}</p>
           <p>{en ? "Receipt files still pending R2 upload:" : "Strokies wat nog vir R2-oplaai wag:"} {result.receiptsPending.length}</p>
+          {result.completed && (plan.receiptUploads || []).length > 0 && (
+            <div className="notice">
+              <strong>{en ? "Receipt files are ready for the separate test storage." : "Die kwitansies is gereed vir die aparte toetsberging."}</strong>
+              <p>{en
+                ? (plan.receiptUploads.filter(item => item.hasFileData).length + " file(s) in the backup contain receipt data.")
+                : (plan.receiptUploads.filter(item => item.hasFileData).length + " lêer(s) in die rugsteun bevat kwitansiedata.")}</p>
+              <button className="primary-button" type="button" onClick={uploadV1Receipts} disabled={receiptBusy || !plan.receiptUploads.some(item => item.hasFileData)}>
+                {receiptBusy
+                  ? (en ? "Uploading receipts…" : "Laai kwitansies op…")
+                  : (en ? "Upload V1 receipts to test storage" : "Laai V1-kwitansies na toetsberging op")}
+              </button>
+              {receiptUploadResults.length > 0 && (
+                <ul>
+                  {receiptUploadResults.map(item => (
+                    <li key={item.id}>
+                      {item.ok
+                        ? (en ? "Uploaded: " : "Opgelaai: ") + item.name + (item.alreadyUploaded ? (en ? " (already present)" : " (reeds daar)") : "")
+                        : (en ? "Not uploaded: " : "Nie opgelaai nie: ") + item.name + " — " + item.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           {result.excludedZeroAmountTransactions?.length > 0 && (
             <div className="notice warn">
               <strong>{en ? "Zero-value V1 rows were kept out of the V2 ledger." : "V1-rye met R0,00 is nie na die V2-grootboek gestuur nie."}</strong>
@@ -184,8 +264,8 @@ export function V1MigrationPanel({ language = "af" }) {
       )}
       <p className="micro-note">
         {en
-          ? "This tool sends only the business, account, transaction and settings data to V2 after your confirmation. Receipt file contents are not uploaded yet. Keep the original V1 backup and do not delete V1 data."
-          : "Hierdie hulpmiddel stuur slegs die besigheid-, rekening-, transaksie- en instellingsdata na V2 nadat jy bevestig het. Die strokie-lêers self word nog nie opgelaai nie. Hou die oorspronklike V1-rugsteun en moenie V1-data uitvee nie."}
+          ? "This tool sends only the business, account, transaction and settings data to V2 after your confirmation. Receipt files are uploaded only after you click the separate test-storage button. Keep the original V1 backup and do not delete V1 data."
+          : "Hierdie hulpmiddel stuur slegs die besigheid-, rekening-, transaksie- en instellingsdata na V2 nadat jy bevestig het. Die strokie-lêers word eers opgelaai wanneer jy die aparte toetsbergingsknoppie druk. Hou die oorspronklike V1-rugsteun en moenie V1-data uitvee nie."}
       </p>
     </section>
   );
