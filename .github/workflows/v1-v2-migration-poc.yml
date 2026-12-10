@@ -7,6 +7,8 @@ on:
     paths:
       - "v2-cloudflare/migration-poc/**"
       - "v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js"
+      - "v2-cloudflare/reference/api/biz-snapshot-v1-migration-receipts-worker.js"
+      - "v2-cloudflare/overrides/frontend/src/lib/api.js"
       - "v2-cloudflare/overrides/frontend/src/components/V1MigrationPanel.jsx"
       - "v2-cloudflare/overrides/frontend/src/components/V1MonthHistoryPanel.jsx"
       - "v2-cloudflare/overrides/frontend/src/pages/SettingsPage.jsx"
