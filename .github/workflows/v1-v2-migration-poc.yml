@@ -28,5 +28,7 @@ jobs:
         run: node --test v1ToV2Converter.test.mjs v1ToV2Importer.test.mjs v1MonthHistory.test.mjs
       - name: Check Data API Worker syntax
         run: node --input-type=module --check < v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js
+      - name: Check isolated receipt test Worker syntax
+        run: node --input-type=module --check < v2-cloudflare/reference/api/biz-snapshot-v1-migration-receipts-worker.js
       - name: Build isolated V2 preview frontend
         run: bash v2-cloudflare/build-frontend.sh
