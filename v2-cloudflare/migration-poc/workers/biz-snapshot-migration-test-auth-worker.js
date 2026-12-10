@@ -119,7 +119,7 @@ async function requestOtp(request, env, headers) {
   try { body = await readJson(request); } catch { return json({ ok: false, error: "Invalid request" }, 400, headers); }
   const email = validEmail(body.email);
   if (!email) return json({ ok: false, error: "Enter a valid email address." }, 400, headers);
-  if (!TEST_ONLY || !env.DB || !env.LICENSES || env.DB !== env.LICENSES || !env.RESEND_API_KEY || !env.AUTH_PEPPER) {
+  if (!TEST_ONLY || !env.DB || !env.LICENSES || !env.RESEND_API_KEY || !env.AUTH_PEPPER) {
     console.error("Authentication Worker configuration is incomplete");
     return json({ ok: false, error: "Login service is not configured yet." }, 503, headers);
   }
@@ -173,7 +173,7 @@ async function verifyOtp(request, env, headers) {
   if (!email || !/^\d{6}$/.test(code) || deviceId.length < 12 || deviceId.length > 200) {
     return json({ ok: false, error: "Enter your email, six-digit code and valid device information." }, 400, headers);
   }
-  if (!TEST_ONLY || !env.DB || !env.LICENSES || env.DB !== env.LICENSES || !env.AUTH_PEPPER) {
+  if (!TEST_ONLY || !env.DB || !env.LICENSES || !env.AUTH_PEPPER) {
     console.error("Authentication Worker configuration is incomplete");
     return json({ ok: false, error: "Login service is not configured yet." }, 503, headers);
   }
