@@ -75,7 +75,11 @@ export function validateV1Backup(data) {
   return { valid: errors.length === 0, errors, warnings };
 }
 
-export function buildV2MigrationPlan(data) {
+export function buildV2MigrationPlan(data, { ownerId } = {}) {
+  const authenticatedOwnerId = clean(ownerId);
+  if (!authenticatedOwnerId) {
+    throw new Error("'n Geldige, geverifieerde V2-gebruiker is nodig voordat die rugsteun beplan kan word.");
+  }
   const validation = validateV1Backup(data);
   if (!validation.valid) {
     const error = new Error("Die V1-rugsteun kan nie veilig omgeskakel word nie.");
@@ -89,7 +93,9 @@ export function buildV2MigrationPlan(data) {
     data.months?.find(month => month?.accountId)?.accountId ||
     data.receipts?.find(receipt => receipt?.accountId)?.accountId ||
     `${businessName}:${data.exportedAt || "legacy"}`;
-  const sourceKey = String(firstSourceId);
+  // Namespace every deterministic ID by the authenticated V2 owner. Never trust an owner ID from the uploaded backup.
+  const ownerNamespace = stableId("owner", authenticatedOwnerId);
+  const sourceKey = `${ownerNamespace}:${String(firstSourceId)}`;
   const businessId = stableId("v1biz", sourceKey);
   const accountId = stableId("v1acct", sourceKey);
   const language = data.business.language === "en" ? "en" : "af";
