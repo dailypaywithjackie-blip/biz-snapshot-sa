@@ -1172,11 +1172,17 @@ if (
         ? 404
         : 400;
 
+    const origin = request.headers.get("Origin") || "";
+    const isProjectPagesPreview =
+      /^https:\/\/[a-z0-9-]+\.biz-snapshot-sa-v2\.pages\.dev$/i.test(origin);
+    const safeError = status === 404
+      ? "Record not found"
+      : "The record could not be saved. Check the details and try again.";
     return json({
       ok: false,
-      error: status === 404
-        ? "Record not found"
-        : "The record could not be saved. Check the details and try again.",
+      error: isProjectPagesPreview && status !== 404
+        ? `${safeError} (${String(error?.message || error).slice(0, 240)})`
+        : safeError,
     }, status, headers);
   }
 }
