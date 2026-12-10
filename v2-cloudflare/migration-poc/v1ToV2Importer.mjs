@@ -8,13 +8,25 @@ async function ensureRecord(entity, payload, businessId, label) {
     if (businessId && !sameBusiness(existing, businessId)) {
       throw new Error(`${label}: hierdie ID behoort aan 'n ander besigheid. Geen rekord is oorskryf nie.`);
     }
-    if (!businessId && entity === undefined) {
-      throw new Error("Invalid migration entity.");
-    }
     return { record: existing, created: false };
   }
   const record = await entity.create(payload);
   return { record, created: true };
+}
+
+function transactionFailure(tx, index, error) {
+  return {
+    rowNumber: index + 1,
+    id: String(tx?.id || ""),
+    date: String(tx?.date || ""),
+    description: String(tx?.description || tx?.purpose || tx?.party || "Geen beskrywing"),
+    direction: String(tx?.direction || ""),
+    classification: String(tx?.expense_type || ""),
+    status: String(tx?.status || ""),
+    amount: Number(tx?.amount ?? tx?.gross ?? 0),
+    fees: Number(tx?.fees || 0),
+    reason: String(error?.message || error || "Onbekende fout"),
+  };
 }
 
 export async function importV1PlanToV2(plan, entities, { onProgress = () => {} } = {}) {
@@ -47,29 +59,58 @@ export async function importV1PlanToV2(plan, entities, { onProgress = () => {} }
 
   let transactionCreated = 0;
   let transactionSkipped = 0;
+  const failedTransactions = [];
   const batchSize = 5;
+
+  // allSettled is deliberate: one rejected D1 row must not stop the other
+  // rows in the same batch. Re-running is safe because ensureRecord skips IDs
+  // already present in this test business.
   for (let offset = 0; offset < plan.transactions.length; offset += batchSize) {
     const batch = plan.transactions.slice(offset, offset + batchSize);
-    const results = await Promise.all(batch.map(tx => ensureRecord(entities.Transaction, tx, plan.business.id, "Transaksie")));
-    transactionCreated += results.filter(x => x.created).length;
-    transactionSkipped += results.filter(x => !x.created).length;
+    const results = await Promise.allSettled(
+      batch.map(tx => ensureRecord(entities.Transaction, tx, plan.business.id, "Transaksie"))
+    );
+
+    results.forEach((result, batchIndex) => {
+      const tx = batch[batchIndex];
+      if (result.status === "fulfilled") {
+        if (result.value.created) transactionCreated += 1;
+        else transactionSkipped += 1;
+      } else {
+        failedTransactions.push(transactionFailure(tx, offset + batchIndex, result.reason));
+      }
+    });
+
     onProgress({
       phase: "transactions",
       done: Math.min(offset + batch.length, plan.transactions.length),
       total: plan.transactions.length,
-      message: `${Math.min(offset + batch.length, plan.transactions.length)} van ${plan.transactions.length} transaksies nagegaan.`,
+      message: `${Math.min(offset + batch.length, plan.transactions.length)} van ${plan.transactions.length} transaksies nagegaan; ${failedTransactions.length} moet nog nagegaan word.`,
     });
   }
 
   let settingsCreated = 0;
   let settingsSkipped = 0;
+  const failedSettings = [];
   for (let offset = 0; offset < plan.appSettings.length; offset += batchSize) {
     const batch = plan.appSettings.slice(offset, offset + batchSize);
-    const results = await Promise.all(batch.map(setting => ensureRecord(entities.AppSetting, setting, plan.business.id, "Instelling")));
-    settingsCreated += results.filter(x => x.created).length;
-    settingsSkipped += results.filter(x => !x.created).length;
+    const results = await Promise.allSettled(
+      batch.map(setting => ensureRecord(entities.AppSetting, setting, plan.business.id, "Instelling"))
+    );
+    results.forEach((result, batchIndex) => {
+      const setting = batch[batchIndex];
+      if (result.status === "fulfilled") {
+        if (result.value.created) settingsCreated += 1;
+        else settingsSkipped += 1;
+      } else {
+        failedSettings.push({
+          settingKey: String(setting?.setting_key || ""),
+          reason: String(result.reason?.message || result.reason || "Onbekende fout"),
+        });
+      }
+    });
   }
-  onProgress({ phase: "settings", done: plan.appSettings.length, total: plan.appSettings.length, message: "Besigheidsinstellings en ou maandkontroles is bewaar." });
+  onProgress({ phase: "settings", done: plan.appSettings.length, total: plan.appSettings.length, message: "Besigheidsinstellings en ou maandkontroles is nagegaan." });
 
   const [savedBusiness, savedAccounts, savedTransactions, savedSettings] = await Promise.all([
     entities.Business.get(plan.business.id),
@@ -87,15 +128,6 @@ export async function importV1PlanToV2(plan, entities, { onProgress = () => {} }
     expectedSettings: plan.appSettings.length,
   };
 
-  if (!verification.businessFound ||
-      verification.accountCount < 1 ||
-      verification.transactionCount !== plan.transactions.length ||
-      verification.settingsCount < plan.appSettings.length) {
-    throw new Error(
-      `V2-verifikasie het nie deurgekom nie. Besigheid: ${verification.businessFound}; rekeninge: ${verification.accountCount}; transaksies: ${verification.transactionCount}/${plan.transactions.length}; instellings: ${verification.settingsCount}/${plan.appSettings.length}. Die toetsdata is nie van V1 verwyder nie.`
-    );
-  }
-
   const totals = savedTransactions.reduce((sum, tx) => {
     if (tx.direction === "in" && tx.status === "paid") sum.incomeReceived += Math.max(0, Number(tx.amount || 0) - Number(tx.fees || 0));
     if (tx.direction === "in" && tx.status === "outstanding") sum.outstandingIncome += Number(tx.amount || 0);
@@ -109,13 +141,20 @@ export async function importV1PlanToV2(plan, entities, { onProgress = () => {} }
     totals[key] === Math.round(Number(plan.summary[key]) * 100) / 100
   );
 
-  if (!totalsMatch) {
-    throw new Error("Die transaksie-aantalle is reg, maar die bedragkontrole verskil. Moenie hierdie migrasie as voltooi beskou nie.");
+  const verificationErrors = [];
+  if (!verification.businessFound) verificationErrors.push("Die toetsbesigheid kon nie weer gelees word nie.");
+  if (verification.accountCount < 1) verificationErrors.push("Die toetsbankrekening ontbreek.");
+  if (verification.transactionCount !== plan.transactions.length) verificationErrors.push(`Slegs ${verification.transactionCount} van ${plan.transactions.length} transaksies is in V2.`);
+  if (verification.settingsCount < plan.appSettings.length) verificationErrors.push(`Slegs ${verification.settingsCount} van ${plan.appSettings.length} instellings is in V2.`);
+  if (!failedTransactions.length && verification.transactionCount === plan.transactions.length && !totalsMatch) {
+    verificationErrors.push("Die transaksies is almal geskep, maar die V1- en V2-bedrae verskil.");
   }
 
-  onProgress({ phase: "verified", done: 1, total: 1, message: "V2-rekords en bedrae is nagegaan." });
+  const completed = verificationErrors.length === 0 && failedTransactions.length === 0 && failedSettings.length === 0;
+  if (completed) onProgress({ phase: "verified", done: 1, total: 1, message: "V2-rekords en bedrae is nagegaan." });
 
   return {
+    completed,
     business: savedBusiness,
     businessCreated,
     accountCreated: accountResult.created,
@@ -125,6 +164,10 @@ export async function importV1PlanToV2(plan, entities, { onProgress = () => {} }
     settingsSkipped,
     verification,
     totals,
+    totalsMatch,
+    verificationErrors,
+    failedTransactions,
+    failedSettings,
     receiptsPending: plan.receiptsPending || [],
   };
 }
