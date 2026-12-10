@@ -5,7 +5,8 @@ import { useAuth } from "@/lib/AuthContext";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { base44 } from "@/api/base44Client";
 import { LanguageProvider, useLanguage } from "@/lib/LanguageContext";
-import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, FileText, FileUp, ChartNoAxesCombined, Calculator, HandHeart, Settings, LogOut, Languages } from "lucide-react";
+import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, FileText, FileUp, ChartNoAxesCombined, Calculator, HandHeart, Settings, LogOut, Languages, Menu, X } from "lucide-react";
+import "@/styles/feature-additions.css";
 
 const navigation = [
   ["/", "nav.dashboard", LayoutDashboard],
@@ -21,6 +22,8 @@ const navigation = [
   ["/instellings", "nav.settings", Settings],
 ];
 
+const mobilePrimary = new Set(["/", "/transaksies", "/rekeninge", "/klante", "/verslae"]);
+
 export function AppShell(props) {
   return <LanguageProvider><AppShellContent {...props} /></LanguageProvider>;
 }
@@ -33,6 +36,7 @@ function AppShellContent({ children }) {
   const queryClient = useQueryClient();
   const [showNewBusiness, setShowNewBusiness] = useState(false);
   const [newBusinessName, setNewBusinessName] = useState("");
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
 
   useEffect(() => {
     if (activeBusiness?.language === "en" || activeBusiness?.language === "af") setLanguage(activeBusiness.language);
@@ -56,6 +60,7 @@ function AppShellContent({ children }) {
       await queryClient.invalidateQueries();
       setNewBusinessName("");
       setShowNewBusiness(false);
+      setShowMobileMenu(false);
     },
   });
 
@@ -80,6 +85,28 @@ function AppShellContent({ children }) {
     }
   };
 
+  const businessPicker = (
+    <div className="business-chip">
+      <span>{t("shell.activeBusiness")}</span>
+      {businesses.length > 1
+        ? <select aria-label={t("shell.activeBusiness")} value={activeBusiness?.id || ""} onChange={e => selectBusiness(e.target.value)}>{businesses.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+        : <strong>{activeBusiness?.name || t("shell.noBusiness")}</strong>}
+      <button className="small-action" type="button" onClick={() => setShowNewBusiness(v => !v)}>{t("shell.addBusiness")}</button>
+      {showNewBusiness && <form className="business-add-form" onSubmit={e => { e.preventDefault(); createBusiness.mutate(); }}>
+        <input required value={newBusinessName} onChange={e => setNewBusinessName(e.target.value)} placeholder={t("shell.businessName")} />
+        <button className="primary-button" disabled={createBusiness.isPending}>{createBusiness.isPending ? t("shell.creating") : t("shell.create")}</button>
+        {createBusiness.error && <small className="error-note">{createBusiness.error.message}</small>}
+      </form>}
+    </div>
+  );
+
+  const footerActions = (
+    <div className="footer-actions">
+      <button className="small-action" type="button" onClick={switchLanguage}><Languages size={15} />{language === "af" ? "English" : "Afrikaans"}</button>
+      <button className="small-action" type="button" onClick={handleLogout}><LogOut size={15} />{t("shell.logout")}</button>
+    </div>
+  );
+
   return (
     <div className="app-layout">
       <aside className="sidebar">
@@ -87,31 +114,28 @@ function AppShellContent({ children }) {
           <div className="brand-mark">BS</div>
           <div><strong>Biz Snapshot SA</strong><small>V2 · Cloudflare</small></div>
         </div>
-        <div className="business-chip">
-          <span>{t("shell.activeBusiness")}</span>
-          {businesses.length > 1
-            ? <select aria-label={t("shell.activeBusiness")} value={activeBusiness?.id || ""} onChange={e => selectBusiness(e.target.value)}>{businesses.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-            : <strong>{activeBusiness?.name || t("shell.noBusiness")}</strong>}
-          <button className="small-action" type="button" onClick={() => setShowNewBusiness(v => !v)}>{t("shell.addBusiness")}</button>
-          {showNewBusiness && <form className="business-add-form" onSubmit={e => { e.preventDefault(); createBusiness.mutate(); }}>
-            <input required value={newBusinessName} onChange={e => setNewBusinessName(e.target.value)} placeholder={t("shell.businessName")} />
-            <button className="primary-button" disabled={createBusiness.isPending}>{createBusiness.isPending ? t("shell.creating") : t("shell.create")}</button>
-            {createBusiness.error && <small className="error-note">{createBusiness.error.message}</small>}
-          </form>}
-        </div>
+        {businessPicker}
         <nav className="main-nav">{navigation.map(([to, key, Icon]) => <Link key={to} to={to} activeOptions={{ exact: to === "/" }} activeProps={{ className: "nav-item active" }} className="nav-item"><Icon size={17} /><span>{t(key)}</span></Link>)}</nav>
         <div className="sidebar-footer">
           <div className="user-email">{user?.email || ""}</div>
-          <div className="footer-actions">
-            <button className="small-action" type="button" onClick={switchLanguage}><Languages size={15} />{language === "af" ? "English" : "Afrikaans"}</button>
-            <button className="small-action" type="button" onClick={handleLogout}><LogOut size={15} />{t("shell.logout")}</button>
-          </div>
+          {footerActions}
         </div>
       </aside>
       <main className="main-area">
-        <header className="mobile-header"><div className="brand-mark">BS</div><strong>Biz Snapshot SA</strong></header>
-        {children}
+        <header className="mobile-header">
+          <div className="mobile-brand"><div className="brand-mark">BS</div><div><strong>Biz Snapshot SA</strong><small>{activeBusiness?.name || t("shell.noBusiness")}</small></div></div>
+          <button className="mobile-menu-toggle" type="button" aria-label={showMobileMenu ? "Close menu" : "Open menu"} aria-expanded={showMobileMenu} onClick={() => setShowMobileMenu(v => !v)}>{showMobileMenu ? <X size={22} /> : <Menu size={22} />}</button>
+        </header>
+        {showMobileMenu && <div className="mobile-menu-panel">
+          {businessPicker}
+          <nav className="mobile-menu-links">{navigation.map(([to, key, Icon]) => <Link key={to} to={to} onClick={() => setShowMobileMenu(false)} activeOptions={{ exact: to === "/" }} activeProps={{ className: "mobile-menu-link active" }} className="mobile-menu-link"><Icon size={18} /><span>{t(key)}</span></Link>)}</nav>
+          <div className="mobile-menu-footer"><span>{user?.email || ""}</span>{footerActions}</div>
+        </div>}
+        <div className="mobile-page-content">{children}</div>
       </main>
+      <nav className="mobile-bottom-nav" aria-label="Main navigation">
+        {navigation.filter(([to]) => mobilePrimary.has(to)).map(([to, key, Icon]) => <Link key={to} to={to} onClick={() => setShowMobileMenu(false)} activeOptions={{ exact: to === "/" }} activeProps={{ className: "mobile-bottom-item active" }} className="mobile-bottom-item"><Icon size={20} /><span>{t(key)}</span></Link>)}
+      </nav>
     </div>
   );
 }
