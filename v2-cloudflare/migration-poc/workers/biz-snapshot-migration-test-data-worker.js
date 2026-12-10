@@ -1,7 +1,7 @@
 
 /**
  * Biz Snapshot SA V2 Data API — ISOLATED MIGRATION TEST COPY
- * Compatible with the existing biz-snapshot-data schema plus migration 0003.
+ * Restricted test API copy. Bind only to biz-snapshot-migration-test.
  * Separate from the existing V1 licence Worker and V2 OTP Auth Worker.
  * Required binding: DB -> biz-snapshot-migration-test
  */
