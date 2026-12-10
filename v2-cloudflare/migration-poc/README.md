@@ -24,7 +24,10 @@ The V2 Data API Worker originally allowed only a small fixed list of Pages origi
 
 ## What is not yet implemented
 
-- Receipt contents are not uploaded yet. V2 secure R2 receipt upload/download routes must be implemented and tested separately. Keep the original V1 backup.
+- Receipt bytes are held only in the browser migration plan and are sent only after the user clicks the receipt-upload button.
+- Receipt upload/download is provided by a separate Worker source at `reference/api/biz-snapshot-v1-migration-receipts-worker.js`; it is not the production Data API Worker.
+- Deploy that source as a new Worker with D1 binding `DB -> biz-snapshot-data` and R2 binding `TEST_RECEIPTS -> a new private test-only bucket`. The Worker allows only the fixed migration Pages branch origin and businesses whose names start with `[MIGRASIE-TOETS]`.
+- The frontend upload client targets `biz-snapshot-v1-migration-receipts-test.dailypaywithjackie.workers.dev`. Create and bind that new Worker before testing receipt uploads. Keep the original V1 backup.
 - The import panel exists only on this isolated preview branch and has not yet been run against live D1.
 - It does not modify an existing V2 business or delete/alter V1 data.
 - It does not mark an existing V1 customer as entitled to V2; entitlement remains a separate verified-purchase rule.
