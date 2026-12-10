@@ -13,7 +13,8 @@ This work is isolated on branch `v2-v1-migration-poc`. It is a preview/testing b
 - Only after a user selects the file, reviews the preview and ticks the confirmation box does the tool create a clearly named `[MIGRASIE-TOETS]` business in that user's V2 account.
 - Checks for existing IDs before each create so an interrupted test can be resumed without creating duplicate rows.
 - Verifies the test business, account, transaction count, settings count and financial totals after import.
-- Preserves V1 set-aside balances and month check history as AppSettings; the V2 screen does not yet display these legacy values.
+- Preserves V1 set-aside balances and month check history as AppSettings.
+- Shows imported V1 month bank-check marks in a read-only section in V2 Settings. The original V1 marks are displayed separately from V2's current month workflow.
 
 ## Preview connection fix
 
@@ -23,7 +24,7 @@ The V2 Data API Worker originally allowed only a small fixed list of Pages origi
 
 ## What is not yet implemented
 
-- Receipt contents are not uploaded. V2 secure R2 receipt upload/download routes must be implemented and tested separately. Keep the original V1 backup.
+- Receipt contents are not uploaded yet. V2 secure R2 receipt upload/download routes must be implemented and tested separately. Keep the original V1 backup.
 - The import panel exists only on this isolated preview branch and has not yet been run against live D1.
 - It does not modify an existing V2 business or delete/alter V1 data.
 - It does not mark an existing V1 customer as entitled to V2; entitlement remains a separate verified-purchase rule.
