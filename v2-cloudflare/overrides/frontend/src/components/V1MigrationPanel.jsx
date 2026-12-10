@@ -55,7 +55,10 @@ export function V1MigrationPanel({ language = "af" }) {
         setError(validation.errors.join(" "));
         return;
       }
-      const nextPlan = buildV2MigrationPlan(data);
+      // The owner namespace comes only from the active V2 session, never from the uploaded JSON.
+      const currentUser = await base44.auth.me();
+      if (!currentUser?.id) throw new Error(en ? "Sign in to your V2 account before importing." : "Meld aan by jou V2-rekening voordat jy invoer.");
+      const nextPlan = buildV2MigrationPlan(data, { ownerId: currentUser.id });
       setPlan(nextPlan);
     } catch (cause) {
       setError(cause?.validation?.errors?.join(" ") || cause?.message || (en ? "The backup could not be read." : "Die rugsteun kon nie gelees word nie."));
@@ -175,7 +178,7 @@ export function V1MigrationPanel({ language = "af" }) {
             <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy || receiptBusy || Boolean(result?.completed)} />
             <span>{en
               ? "I understand this creates a separate business in my V2 account. It will not replace my existing business or change V1."
-              : "Ek verstaan dit skep ’n aparte [MIGRASIE-TOETS]-besigheid in my V2-rekening. Dit vervang nie my bestaande besigheid of verander V1 nie."}</span>
+              : "Ek verstaan dit skep ’n aparte besigheid in my V2-rekening. Dit vervang nie my bestaande besigheid of verander V1 nie."}</span>
           </label>
           <div className="form-actions">
             <button className="primary-button" type="button" onClick={runImport} disabled={!confirmed || busy || receiptBusy || Boolean(result?.completed)}>
