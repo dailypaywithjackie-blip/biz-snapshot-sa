@@ -101,8 +101,8 @@ export function buildV2MigrationPlan(data) {
     currency: "ZAR",
     financial_year_start_month: 3,
     is_active: 1,
-    sars_reserve_rate: asMoney(data.business.sarsRate ?? 0.25),
-    giving_rate: asMoney(data.business.givingRate ?? 0.10),
+    sars_reserve_rate: Number(data.business.sarsRate ?? 0.25),
+    giving_rate: Number(data.business.givingRate ?? 0.10),
     giving_basis: data.business.givingBasis === "income" ? "income" : "profit",
     language,
   };
