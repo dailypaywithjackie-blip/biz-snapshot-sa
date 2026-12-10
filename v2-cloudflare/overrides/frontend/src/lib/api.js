@@ -72,3 +72,51 @@ export async function dataRequest(path, options = {}) {
     throw error;
   }
 }
+
+
+export const RECEIPT_MIGRATION_API_BASE =
+  "https://biz-snapshot-v1-migration-receipts-test.dailypaywithjackie.workers.dev";
+
+export async function uploadReceiptFile({ businessId, transactionId, receiptId, file, filename }) {
+  const token = getSessionToken();
+  if (!token) throw new Error("Your session has expired. Please sign in again.");
+
+  const form = new FormData();
+  form.append("business_id", String(businessId || ""));
+  form.append("transaction_id", String(transactionId || ""));
+  form.append("receipt_id", String(receiptId || ""));
+  form.append("file", file, filename || "receipt");
+
+  let response;
+  try {
+    response = await fetch(RECEIPT_MIGRATION_API_BASE + "/api/receipts/import", {
+      method: "POST",
+      mode: "cors",
+      credentials: "omit",
+      headers: { Authorization: "Bearer " + token },
+      body: form,
+    });
+  } catch {
+    throw new Error("Could not connect to the isolated receipt test service.");
+  }
+
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("The receipt service returned an invalid response (" + response.status + ").");
+  }
+
+  if (response.status === 401) {
+    setSessionToken("");
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("biz-snapshot:session-expired"));
+    }
+  }
+  if (!response.ok || payload?.ok === false) {
+    const error = new Error(payload?.error || ("Receipt upload failed (" + response.status + ")."));
+    error.status = response.status;
+    throw error;
+  }
+  return payload.data;
+}
