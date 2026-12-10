@@ -828,14 +828,15 @@ async function listEntity(env, session, entity, url) {
     Math.max(Number(url.searchParams.get("limit") || 500), 1),
     1000
   );
+  const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset") || 0)));
 
   const result = await env.DB.prepare(`
     SELECT *
     FROM ${config.table}
     WHERE ${sql}
-    ORDER BY ${sort} ${direction}
-    LIMIT ?
-  `).bind(...values, limit).all();
+    ORDER BY ${sort} ${direction}, id ASC
+    LIMIT ? OFFSET ?
+  `).bind(...values, limit, offset).all();
 
   return (result.results || []).map(row =>
     mapRow(entity, row)
