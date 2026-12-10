@@ -11,6 +11,7 @@ on:
       - "v2-cloudflare/brand-assets/**"
       - "v2-cloudflare/build-frontend.sh"
       - "v2-cloudflare/overrides/**"
+      - "v2-cloudflare/reference/api/**"
       - "v2-cloudflare/migrations/**"
       - ".github/workflows/v2-frontend-build.yml"
   workflow_dispatch:
@@ -32,5 +33,7 @@ jobs:
           cache: npm
           cache-dependency-path: v2-cloudflare/frontend-source.b64.part00
 
+      - name: Syntax-check Data API Worker reference
+        run: node --check v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js
       - name: Reassemble and build V2 frontend
         run: bash v2-cloudflare/build-frontend.sh
