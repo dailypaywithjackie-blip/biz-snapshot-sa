@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { base44 } from "@/api/base44Client";
+import { buildV2MigrationPlan, validateV1Backup } from "../../../migration-poc/v1ToV2Converter.mjs";
+import { importV1PlanToV2 } from "../../../migration-poc/v1ToV2Importer.mjs";
+
+function money(value, language) {
+  return new Intl.NumberFormat(language === "en" ? "en-ZA" : "af-ZA", {
+    style: "currency",
+    currency: "ZAR",
+    minimumFractionDigits: 2,
+  }).format(Number(value || 0));
+}
+
+export function V1MigrationPanel({ language = "af" }) {
+  const en = language === "en";
+  const [plan, setPlan] = useState(null);
+  const [fileName, setFileName] = useState("");
+  const [error, setError] = useState("");
+  const [validationWarnings, setValidationWarnings] = useState([]);
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const [result, setResult] = useState(null);
+
+  async function chooseBackup(event) {
+    const file = event.target.files?.[0];
+    setPlan(null);
+    setResult(null);
+    setError("");
+    setProgress(null);
+    setConfirmed(false);
+    setFileName(file?.name || "");
+    if (!file) return;
+
+    try {
+      const data = JSON.parse(await file.text());
+      const validation = validateV1Backup(data);
+      setValidationWarnings(validation.warnings || []);
+      if (!validation.valid) {
+        setError(validation.errors.join(" "));
+        return;
+      }
+      const nextPlan = buildV2MigrationPlan(data);
+      setPlan(nextPlan);
+    } catch (cause) {
+      setError(cause?.validation?.errors?.join(" ") || cause?.message || (en ? "The backup could not be read." : "Die rugsteun kon nie gelees word nie."));
+    }
+  }
+
+  async function runImport() {
+    if (!plan || !confirmed || busy) return;
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const imported = await importV1PlanToV2(plan, base44.entities, {
+        onProgress: value => setProgress(value),
+      });
+      setResult(imported);
+    } catch (cause) {
+      setError(cause?.message || (en ? "The test migration failed." : "Die toetsmigrasie het misluk."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div>
+          <p className="eyebrow">{en ? "TEST ENVIRONMENT ONLY" : "SLEGS TOETSGEWING"}</p>
+          <h2>{en ? "Import your V1 backup into a V2 test business" : "Skuif jou V1-rugsteun na ’n V2-toetsbesigheid"}</h2>
+          <p className="muted">{en ? "First preview the file. Nothing is sent to V2 until you confirm the test import." : "Kyk eers na die voorskou. Niks word na V2 gestuur voordat jy die toetsinvoer bevestig nie."}</p>
+        </div>
+      </div>
+
+      <div className="form-grid">
+        <label className="form-field-wide">
+          {en ? "Choose your V1 JSON backup" : "Kies jou V1 JSON-rugsteun"}
+          <input type="file" accept=".json,application/json" onChange={chooseBackup} disabled={busy} />
+        </label>
+      </div>
+      {fileName && <p className="micro-note">{en ? "Selected file:" : "Gekose lêer:"} {fileName}</p>}
+      {error && <p className="error-note" role="alert">{error}</p>}
+
+      {plan && (
+        <>
+          <div className="notice">
+            <strong>{en ? "Preview ready — no V2 data has been changed yet." : "Voorskou gereed — geen V2-data is nog verander nie."}</strong>
+          </div>
+          <div className="record-list">
+            <div className="record-row"><span>{en ? "Business" : "Besigheid"}</span><strong>{plan.business.name}</strong></div>
+            <div className="record-row"><span>{en ? "Transactions" : "Transaksies"}</span><strong>{plan.summary.transactionCount}</strong></div>
+            <div className="record-row"><span>{en ? "Month checks" : "Maandkontroles"}</span><strong>{plan.summary.monthCheckCount}</strong></div>
+            <div className="record-row"><span>{en ? "Receipt files (not uploaded yet)" : "Strokies (nog nie opgelaai nie)"}</span><strong>{plan.summary.receiptCount}</strong></div>
+          </div>
+          <div className="record-list">
+            <div className="record-row"><span>{en ? "Income received after fees" : "Inkomste ontvang ná fooie"}</span><strong>{money(plan.summary.incomeReceived, language)}</strong></div>
+            <div className="record-row"><span>{en ? "Outstanding income" : "Uitstaande inkomste"}</span><strong>{money(plan.summary.outstandingIncome, language)}</strong></div>
+            <div className="record-row"><span>{en ? "Business expenses" : "Besigheidsuitgawes"}</span><strong>{money(plan.summary.businessExpenses, language)}</strong></div>
+            <div className="record-row"><span>{en ? "Personal expenses" : "Persoonlike uitgawes"}</span><strong>{money(plan.summary.personalExpenses, language)}</strong></div>
+            <div className="record-row"><span>{en ? "Profit" : "Wins"}</span><strong>{money(plan.summary.profit, language)}</strong></div>
+          </div>
+          {validationWarnings.length > 0 && (
+            <div className="notice warn">
+              <strong>{en ? "Important before testing" : "Belangrik voor die toets"}</strong>
+              <ul>{validationWarnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+            </div>
+          )}
+          <label className="checkbox-row">
+            <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy || Boolean(result)} />
+            <span>{en
+              ? "I understand this creates a separate [MIGRATION TEST] business in my V2 account. It will not replace my existing business or change V1."
+              : "Ek verstaan dit skep ’n aparte [MIGRASIE-TOETS]-besigheid in my V2-rekening. Dit vervang nie my bestaande besigheid of verander V1 nie."}</span>
+          </label>
+          <div className="form-actions">
+            <button className="primary-button" type="button" onClick={runImport} disabled={!confirmed || busy || Boolean(result)}>
+              {busy ? (en ? "Importing and checking…" : "Voer in en kontroleer…") : (en ? "Run V2 test import" : "Begin V2-toetsinvoer")}
+            </button>
+          </div>
+        </>
+      )}
+
+      {busy && progress && (
+        <div className="notice">
+          <strong>{progress.message}</strong>
+          {progress.phase === "transactions" && <p>{progress.done} / {progress.total}</p>}
+        </div>
+      )}
+      {result && (
+        <div className="notice">
+          <strong>{en ? "V2 test import verified successfully." : "V2-toetsinvoer is suksesvol geverifieer."}</strong>
+          <p>{en ? "Test business:" : "Toetsbesigheid:"} <strong>{result.business.name}</strong></p>
+          <p>{en ? "Transactions verified:" : "Transaksies geverifieer:"} {result.verification.transactionCount} / {result.verification.expectedTransactions}</p>
+          <p>{en ? "Income received:" : "Inkomste ontvang:"} {money(result.totals.incomeReceived, language)}</p>
+          <p>{en ? "Business expenses:" : "Besigheidsuitgawes:"} {money(result.totals.businessExpenses, language)}</p>
+          <p>{en ? "Personal expenses:" : "Persoonlike uitgawes:"} {money(result.totals.personalExpenses, language)}</p>
+          <p>{en ? "Existing records skipped on retry:" : "Bestaande rekords oorgeslaan by ’n herhaling:"} {result.transactionSkipped}</p>
+          <p>{en ? "Receipt files still pending R2 upload:" : "Strokies wat nog vir R2-oplaai wag:"} {result.receiptsPending.length}</p>
+        </div>
+      )}
+      <p className="micro-note">
+        {en
+          ? "This tool sends only the business, account, transaction and settings data to V2 after your confirmation. Receipt file contents are not uploaded yet. Keep the original V1 backup and do not delete V1 data."
+          : "Hierdie hulpmiddel stuur slegs die besigheid-, rekening-, transaksie- en instellingsdata na V2 nadat jy bevestig het. Die strokie-lêers self word nog nie opgelaai nie. Hou die oorspronklike V1-rugsteun en moenie V1-data uitvee nie."}
+      </p>
+    </section>
+  );
+}
