@@ -38,6 +38,13 @@ function corsHeaders(request, env = {}) {
     ...configured,
   ]);
 
+  // Allow only preview origins belonging to this specific Cloudflare Pages
+  // project. This covers unique deployment URLs and branch preview URLs while
+  // keeping unrelated *.pages.dev sites blocked.
+  const isProjectPagesPreview =
+    typeof origin === "string" &&
+    /^https:\/\/[a-z0-9-]+\\.biz-snapshot-sa-v2\\.pages\\.dev$/i.test(origin);
+
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
@@ -45,7 +52,7 @@ function corsHeaders(request, env = {}) {
     "Vary": "Origin",
   };
 
-  if (!origin || allowed.has(origin)) {
+  if (!origin || allowed.has(origin) || isProjectPagesPreview) {
     headers["Access-Control-Allow-Origin"] =
       origin ||
       configured[0] ||
