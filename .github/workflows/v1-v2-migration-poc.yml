@@ -8,6 +8,7 @@ on:
       - "v2-cloudflare/migration-poc/**"
       - "v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js"
       - "v2-cloudflare/overrides/frontend/src/components/V1MigrationPanel.jsx"
+      - "v2-cloudflare/overrides/frontend/src/components/V1MonthHistoryPanel.jsx"
       - "v2-cloudflare/overrides/frontend/src/pages/SettingsPage.jsx"
       - ".github/workflows/v1-v2-migration-poc.yml"
 
@@ -22,9 +23,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run migration mapping and import tests
+      - name: Run migration mapping, importer and month-history tests
         working-directory: v2-cloudflare/migration-poc
-        run: node --test v1ToV2Converter.test.mjs v1ToV2Importer.test.mjs
+        run: node --test v1ToV2Converter.test.mjs v1ToV2Importer.test.mjs v1MonthHistory.test.mjs
       - name: Check Data API Worker syntax
         run: node --input-type=module --check < v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js
       - name: Build isolated V2 preview frontend
