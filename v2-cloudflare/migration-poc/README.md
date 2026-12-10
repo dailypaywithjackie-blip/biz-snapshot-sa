@@ -35,6 +35,25 @@ Important live column names include:
 
 Do not assume the older schema snapshot in `schema/V2_DATABASE_SCHEMA.sql` is identical to the current live schema. The current live definitions take precedence for test compatibility.
 
+## Test-only Worker source files now prepared
+
+These are separate copies; they do not replace the existing production Worker files:
+
+- `workers/biz-snapshot-migration-test-auth-worker.js`
+- `workers/biz-snapshot-migration-test-data-worker.js`
+- `workers/biz-snapshot-migration-test-receipts-worker.js`
+- `test-schema.sql`
+
+### Test Worker bindings
+
+- Auth Worker: `DB` = `biz-snapshot-migration-test`; `LICENSES` = the same test D1 database; secrets `RESEND_API_KEY` and a new test-only `AUTH_PEPPER`; variable `TEST_ALLOWED_ORIGIN` = exact test Pages origin.
+- Data Worker: `DB` = `biz-snapshot-migration-test`; variable `TEST_ALLOWED_ORIGIN` = exact test Pages origin.
+- Receipt Worker: `DB` = `biz-snapshot-migration-test`; `TEST_RECEIPTS` = a new private test R2 bucket; variable `TEST_ALLOWED_ORIGIN` = exact test Pages origin.
+
+Do not use a production secret or production binding in any test Worker. The test Auth Worker retains OTP login and the device-limit logic; it does not bypass purchase checks. For testing, create only synthetic rows in the test D1 `v2_entitlements` table. No real payment or production entitlement is used.
+
+The schema file is a deliberately limited schema for the current migration scope (business, bank account, transactions, app settings, receipts and test authentication). It is not a replacement for the complete V2 production schema.
+
 ## Required before deployment
 
 1. Prepare a test-only D1 schema matching the verified live schema and any additional tables required by the test Workers.
