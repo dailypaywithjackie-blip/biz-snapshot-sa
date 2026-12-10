@@ -1,0 +1,6 @@
+# Copy these names into the isolated preview build's environment settings.
+# Use URLs belonging ONLY to dedicated test Workers.
+# Do not use any existing production Auth, Data, or Receipt Worker URL.
+VITE_MIGRATION_TEST_AUTH_API=https://<dedicated-test-auth-worker>.workers.dev
+VITE_MIGRATION_TEST_DATA_API=https://<dedicated-test-data-worker>.workers.dev
+VITE_MIGRATION_TEST_RECEIPTS_API=https://<dedicated-test-receipts-worker>.workers.dev
