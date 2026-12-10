@@ -182,14 +182,30 @@ export function buildV2MigrationPlan(data) {
     });
   }
 
-  const receiptsPending = (data.receipts || []).map(receipt => ({
-    id: String(receipt.id || ""),
-    name: clean(receipt.name),
-    type: clean(receipt.type) || "application/octet-stream",
-    size: Number(receipt.size || 0),
-    hasFileData: typeof receipt.blobData === "string" && receipt.blobData.startsWith("data:"),
-    // Deliberately do not include blobData in the D1 payload.
-  }));
+  const receiptUploads = (data.receipts || []).map((receipt, index) => {
+    const sourceReceiptId = String(receipt.id || index);
+    const sourceTransaction = (data.transactions || []).find(tx =>
+      String(tx?.receiptId || "") === String(receipt.id || "")
+    );
+    const sourceAmount = sourceTransaction
+      ? Number(sourceTransaction.type === "income" ? sourceTransaction.gross : sourceTransaction.amount)
+      : 0;
+    const linkedTransactionId = sourceTransaction && sourceAmount > 0
+      ? stableId("v1tx", sourceKey + ":" + sourceTransaction.id)
+      : null;
+    return {
+      id: stableId("v1receipt", sourceKey + ":" + sourceReceiptId),
+      name: clean(receipt.name) || ("V1 receipt " + String(index + 1)),
+      type: clean(receipt.type) || "application/octet-stream",
+      size: Number(receipt.size || 0),
+      hasFileData: typeof receipt.blobData === "string" && receipt.blobData.startsWith("data:"),
+      transaction_id: linkedTransactionId,
+      // blobData stays in this browser-only plan. It is sent only to the
+      // isolated receipt test Worker after the user clicks Upload receipts.
+      blobData: typeof receipt.blobData === "string" ? receipt.blobData : "",
+    };
+  });
+  const receiptsPending = receiptUploads.map(({ blobData, ...receipt }) => receipt);
 
   const incomeReceived = transactions
     .filter(tx => tx.direction === "in" && tx.status === "paid")
