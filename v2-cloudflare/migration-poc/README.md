@@ -5,7 +5,7 @@ This work is isolated on branch `v2-v1-migration-poc`. It is a preview/testing b
 ## What is implemented
 
 - Reads and validates the V1 JSON backup.
-- Converts V1 business settings, transaction rows, reserve balances and month checks into the current V2 Data API format.
+- Converts V1 business settings, income/expense rows, reserve balances and month checks into the current V2 Data API format.
 - Keeps income gross amounts and transaction fees separate.
 - Preserves payment method and receipt references in the transaction note until V2 has dedicated fields and secure receipt storage.
 - Shows a local preview before any data is sent to V2.
@@ -15,10 +15,16 @@ This work is isolated on branch `v2-v1-migration-poc`. It is a preview/testing b
 - Verifies the test business, account, transaction count, settings count and financial totals after import.
 - Preserves V1 set-aside balances and month check history as AppSettings; the V2 screen does not yet display these legacy values.
 
+## Preview connection fix
+
+The V2 Data API Worker originally allowed only a small fixed list of Pages origins. It now also allows HTTPS preview origins only from this exact Cloudflare Pages project: `*.biz-snapshot-sa-v2.pages.dev`. Unrelated Pages sites remain blocked.
+
+**This is a Data API Worker source change, not a Pages-only change.** It must be deployed separately to the existing `biz-snapshot-v2-api` Worker before the migration preview can load data. Use the complete source at `reference/api/biz-snapshot-v2-api-worker.js`, preserve its existing binding `DB → biz-snapshot-data`, and deploy. Do not modify the Auth Worker or either licence database.
+
 ## What is not yet implemented
 
 - Receipt contents are not uploaded. V2 secure R2 receipt upload/download routes must be implemented and tested separately. Keep the original V1 backup.
-- This feature is not available on the normal production V2 branch and has not been run against live D1 yet.
+- The import panel exists only on this isolated preview branch and has not yet been run against live D1.
 - It does not modify an existing V2 business or delete/alter V1 data.
 - It does not mark an existing V1 customer as entitled to V2; entitlement remains a separate verified-purchase rule.
 
@@ -26,7 +32,8 @@ This work is isolated on branch `v2-v1-migration-poc`. It is a preview/testing b
 
 ```bash
 node --test v1ToV2Converter.test.mjs v1ToV2Importer.test.mjs
+node --input-type=module --check < ../reference/api/biz-snapshot-v2-api-worker.js
 bash v2-cloudflare/build-frontend.sh
 ```
 
-The GitHub Actions workflow on this branch runs both the migration tests and the isolated frontend build. A successful build alone is not a live database migration test.
+A successful build is not a live database migration test.
