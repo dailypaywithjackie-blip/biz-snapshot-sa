@@ -1,0 +1,43 @@
+name: Isolated V1 to V2 migration test branch
+
+on:
+  push:
+    branches:
+      - v2-migration-isolated-test
+    paths:
+      - "v2-cloudflare/migration-poc/**"
+      - "v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js"
+      - "v2-cloudflare/reference/api/biz-snapshot-v1-migration-receipts-worker.js"
+      - "v2-cloudflare/overrides/frontend/src/lib/api.js"
+      - "v2-cloudflare/overrides/frontend/src/components/V1MigrationPanel.jsx"
+      - "v2-cloudflare/overrides/frontend/src/components/V1ImportedReceiptsPanel.jsx"
+      - "v2-cloudflare/overrides/frontend/src/components/V1MonthHistoryPanel.jsx"
+      - "v2-cloudflare/overrides/frontend/src/pages/SettingsPage.jsx"
+      - ".github/workflows/v2-migration-isolated-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  migration-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run migration tests
+        working-directory: v2-cloudflare/migration-poc
+        run: node --test v1ToV2Converter.test.mjs v1ToV2Importer.test.mjs v1MonthHistory.test.mjs
+      - name: Check Worker syntax
+        run: |
+          node --input-type=module --check < v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js
+          node --input-type=module --check < v2-cloudflare/reference/api/biz-snapshot-v1-migration-receipts-worker.js
+      - name: Verify preview cannot fall back to production APIs
+        run: |
+          grep -q 'VITE_MIGRATION_TEST_AUTH_API' v2-cloudflare/overrides/frontend/src/lib/api.js
+          grep -q 'VITE_MIGRATION_TEST_DATA_API' v2-cloudflare/overrides/frontend/src/lib/api.js
+          grep -q 'VITE_MIGRATION_TEST_RECEIPTS_API' v2-cloudflare/overrides/frontend/src/lib/api.js
+          grep -q 'Production service URL blocked' v2-cloudflare/overrides/frontend/src/lib/api.js
+      - name: Build frontend
+        run: bash v2-cloudflare/build-frontend.sh
