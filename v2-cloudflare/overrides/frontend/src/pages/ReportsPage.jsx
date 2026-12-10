@@ -13,6 +13,10 @@ export function ReportsPage(){
  const [from,setFrom]=useState(startYear+"-03-01");const [to,setTo]=useState(now.toISOString().slice(0,10));
  const [bill,setBill]=useState({supplier_id:"",bill_number:"",issue_date:now.toISOString().slice(0,10),due_date:"",description:"",total:""});
  const [paying,setPaying]=useState("");const [payment,setPayment]=useState({amount:"",date:now.toISOString().slice(0,10),account_id:"",reference:""});
+ const fyStart = new Date().getMonth()+1 >= 3 ? new Date().getFullYear() : new Date().getFullYear()-1;
+ const fyFrom = `${fyStart}-03-01`;
+ const fyTo = `${fyStart+1}-02-28`;
+ const yearTxQ=useQuery({queryKey:["report-financial-year",id,fyFrom,fyTo],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filter({business_id:id,date:{$gte:fyFrom,$lte:fyTo}},"date")});
  const txQ=useQuery({queryKey:["report-transactions",id,from,to],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filter({business_id:id,date:{$gte:from,$lte:to}},"date")});
  const invoicesQ=useQuery({queryKey:["report-invoices",id],enabled:Boolean(id),queryFn:()=>base44.entities.Invoice.filter({business_id:id},"-issue_date")});
  const customerPaymentsQ=useQuery({queryKey:["report-customer-payments",id],enabled:Boolean(id),queryFn:()=>base44.entities.Payment.filter({business_id:id})});
@@ -26,6 +30,22 @@ export function ReportsPage(){
  const customersOutstanding=(invoicesQ.data||[]).map(invoice=>{const paid=Math.max(Number(invoice.amount_paid||0),customerPaidByInvoice.get(invoice.id)||0);return {...invoice,paid,remaining:Math.max(0,Number(invoice.total||0)-paid)};}).filter(x=>!["paid","draft","cancelled"].includes(x.status)&&x.remaining>0);
  const payments=paymentsQ.data||[];
  const supplierBills=(billsQ.data||[]).map(x=>{const paid=payments.filter(p=>p.bill_id===x.id).reduce((s,p)=>s+Number(p.amount||0),0);return {...x,paid,remaining:Math.max(0,Number(x.total||0)-paid)};}).filter(x=>!["paid","cancelled"].includes(x.status)&&x.remaining>0);
+ const yearTransactions=yearTxQ.data||[];
+ const monthlyRows=useMemo(()=>{
+  const rows=Array.from({length:12},(_,i)=>({month:new Date(fyStart,2+i,1).toLocaleDateString(language==="en"?"en-ZA":"af-ZA",{month:"long"}),income:0,expenses:0,fees:0}));
+  for(const tx of yearTransactions){
+   const d=new Date(String(tx.date||"")+"T12:00:00");const index=(d.getFullYear()-fyStart)*12+d.getMonth()-2;
+   if(index<0||index>11)continue;
+   for(const part of transactionParts(tx)){
+    if(part.classification!=="business")continue;
+    if(tx.direction==="in")rows[index].income+=Number(part.amount||0);
+    if(tx.direction==="out")rows[index].expenses+=Number(part.amount||0);
+   }
+   rows[index].fees+=Number(tx.fees||0);
+  }
+  return rows.map(row=>({...row,profit:row.income-row.expenses-row.fees}));
+ },[yearTransactions,fyStart,language]);
+ const yearTotals=useMemo(()=>monthlyRows.reduce((a,r)=>({income:a.income+r.income,expenses:a.expenses+r.expenses,fees:a.fees+r.fees,profit:a.profit+r.profit}),{income:0,expenses:0,fees:0,profit:0}),[monthlyRows]);
  const {income,fees}=businessIncomeAndFees(transactions);const costs=expenseTotals(transactions).business;
  const categoryRows=useMemo(()=>{const m=new Map();for(const tx of transactions)for(const part of transactionParts(tx)){if(part.classification!=="business")continue;const k=tx.direction+"|"+part.category;m.set(k,(m.get(k)||0)+Number(part.amount||0));}return [...m].map(([k,amount])=>{const i=k.indexOf("|");return {direction:k.slice(0,i),category:k.slice(i+1),amount};}).sort((a,b)=>b.amount-a.amount);},[transactions]);
  const saveBill=useMutation({mutationFn:()=>{
@@ -64,6 +84,16 @@ export function ReportsPage(){
    {loading?<p className="loading-card">{t("reports.loading")}</p>:<><div className="stats-grid compact-stats"><Stat label="Besigheidsinkomste" value={income}/><Stat label="Fooie" value={fees}/><Stat label="Besigheidsuitgawes" value={costs}/><Stat label="Netto" value={income-fees-costs} highlight/></div>
     <div className="record-list">{categoryRows.slice(0,12).map(x=><div className="record-row" key={x.direction+"-"+x.category}><div><strong>{x.category}</strong><small>{x.direction==="in"?"Geld In":"Geld Uit"}</small></div><b>{x.direction==="in"?"+":"−"}{formatCurrency(x.amount)}</b></div>)}</div></>}
    {error&&<p className="error-note">Verslagdata kon nie volledig laai nie: {error.message}</p>}
+  </section>
+  <section className="panel report-year-panel">
+   <div className="panel-heading"><div><h2>{language==="en"?"Financial year summary":"Finansiële jaaropsomming"}</h2><p className="muted">{fyFrom} – {fyTo} · {language==="en"?"March to February":"Maart tot Februarie"}</p></div><button className="primary-button" type="button" onClick={()=>window.print()}>{language==="en"?"Print / Save PDF":"Druk / Stoor as PDF"}</button></div>
+   {yearTxQ.isLoading?<p className="loading-card">{t("reports.loading")}</p>:yearTxQ.error?<p className="error-note">{yearTxQ.error.message}</p>:<>
+    <div className="stats-grid compact-stats"><Stat label={language==="en"?"Business income":"Besigheidsinkomste"} value={yearTotals.income}/><Stat label={language==="en"?"Business expenses":"Besigheidsuitgawes"} value={yearTotals.expenses}/><Stat label={language==="en"?"Fees":"Fooie"} value={yearTotals.fees}/><Stat label={language==="en"?"Net profit":"Netto wins"} value={yearTotals.profit} highlight/></div>
+    <div className="table-wrap"><table className="monthly-financial-table"><thead><tr><th>{language==="en"?"Month":"Maand"}</th><th>{language==="en"?"Income":"Inkomste"}</th><th>{language==="en"?"Expenses":"Uitgawes"}</th><th>{language==="en"?"Fees":"Fooie"}</th><th>{language==="en"?"Profit":"Wins"}</th></tr></thead><tbody>
+     {monthlyRows.map((r,i)=><tr key={i}><td>{r.month}</td><td>{formatCurrency(r.income)}</td><td>{formatCurrency(r.expenses)}</td><td>{formatCurrency(r.fees)}</td><td className="money">{formatCurrency(r.profit)}</td></tr>)}
+     <tr className="report-total-row"><th>{language==="en"?"Financial year total":"Finansiële jaartotaal"}</th><th>{formatCurrency(yearTotals.income)}</th><th>{formatCurrency(yearTotals.expenses)}</th><th>{formatCurrency(yearTotals.fees)}</th><th>{formatCurrency(yearTotals.profit)}</th></tr>
+    </tbody></table></div>
+   </>}
   </section>
   <section className="panel"><div className="panel-heading"><div><h2>{t("reports.customerOutstanding")}</h2><p className="muted">{t("reports.customerNote")}</p></div><span className="count-pill">{customersOutstanding.length} fakture</span></div>
    {invoicesQ.isLoading?<p>{language === "en" ? "Loading outstanding customer invoices…" : "Laai kliënte se uitstaande fakture…"}</p>:invoicesQ.error?<p className="error-note">{invoicesQ.error.message}</p>:!customersOutstanding.length?<p className="empty-state">Geen kliëntefakture is tans uitstaande nie.</p>:
