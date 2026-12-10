@@ -1074,8 +1074,8 @@ async function handleReceiptRoutes(request,env,session,url,headers){
   }
   return json({ok:true,data},200,headers);
  }
- if(request.method==="GET" && parts.length===4 && parts[2]==="download"){
-  const row=await env.DB.prepare("SELECT * FROM receipt_files WHERE id=? AND owner_id=? LIMIT 1").bind(decodeURIComponent(parts[1]),session.user_id).first();
+ if(request.method==="GET" && parts.length===4 && parts[3]==="download"){
+  const row=await env.DB.prepare("SELECT * FROM receipt_files WHERE id=? AND owner_id=? LIMIT 1").bind(decodeURIComponent(parts[2]),session.user_id).first();
   if(!row) return json({ok:false,error:"Receipt not found."},404,headers);
   const object=await env.RECEIPTS.get(row.object_key);
   if(!object) return json({ok:false,error:"Receipt file is missing from storage."},404,headers);
