@@ -39,20 +39,20 @@ export async function importV1PlanToV2(plan, entities, { onProgress = () => {} }
 
   const businessPayload = {
     ...plan.business,
-    name: `[MIGRASIE-TOETS] ${plan.business.name}`,
+    name: plan.business.name,
   };
 
   const currentBusiness = await entities.Business.get(businessPayload.id);
   let businessCreated = false;
   if (currentBusiness) {
     if (currentBusiness.name !== businessPayload.name) {
-      throw new Error("Die toetsbesigheid-ID bestaan reeds met 'n ander naam. Ek het gestop om enige bestaande data te beskerm.");
+      throw new Error("Die ingevoerde besigheid-ID bestaan reeds met 'n ander naam. Ek het gestop om bestaande data te beskerm.");
     }
   } else {
     await entities.Business.create(businessPayload);
     businessCreated = true;
   }
-  onProgress({ phase: "business", done: 1, total: 1, message: businessCreated ? "Toetsbesigheid geskep." : "Bestaande toetsbesigheid herken; hervat veilige toets." });
+  onProgress({ phase: "business", done: 1, total: 1, message: businessCreated ? "V1-besigheid geskep." : "Bestaande V1-invoerbesigheid herken; veilige hervatting." });
 
   const accountResult = await ensureRecord(entities.Account, plan.account, plan.business.id, "Bankrekening");
   onProgress({ phase: "account", done: 1, total: 1, message: "Toetsrekening is gereed." });
