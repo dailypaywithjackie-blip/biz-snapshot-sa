@@ -50,10 +50,10 @@ const planFixture = () => {
   };
 };
 
-test("writes a test business, account, transactions and settings, then verifies totals", async () => {
+test("writes the imported V1 business, account, transactions and settings, then verifies totals", async () => {
   const db = memoryEntities();
   const result = await importV1PlanToV2(planFixture(), db.entities);
-  assert.equal(result.business.name, "[MIGRASIE-TOETS] Jackie Toets");
+  assert.equal(result.business.name, "Jackie Toets");
   assert.equal(result.businessCreated, true);
   assert.equal(result.transactionCreated, 4);
   assert.equal(result.transactionSkipped, 0);
