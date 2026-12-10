@@ -58,7 +58,7 @@ export function validateV1Backup(data) {
     else if (seen.has(String(tx.id))) errors.push(`${label}: dubbele transaksie-ID.`);
     else seen.add(String(tx.id));
     if (!["income", "expense"].includes(clean(tx?.type).toLowerCase())) errors.push(`${label}: onbekende transaksietipe.`);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(clean(tx?.date))) errors.push(`${label}: datum is ongeldig.`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clean(tx?.date))) errors.push(`${label}: datum is ongeldig.`);
     const amount = tx?.type === "income" ? tx?.gross : tx?.amount;
     if (!Number.isFinite(Number(amount)) || Number(amount) < 0) errors.push(`${label}: bedrag is ongeldig.`);
     if (tx?.type === "income" && (!Number.isFinite(Number(tx?.fees ?? 0)) || Number(tx?.fees ?? 0) < 0)) {
