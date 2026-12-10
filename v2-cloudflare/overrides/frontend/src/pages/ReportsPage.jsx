@@ -32,8 +32,8 @@ export function ReportsPage(){
  const fyStart = new Date().getMonth()+1 >= 3 ? new Date().getFullYear() : new Date().getFullYear()-1;
  const fyFrom = `${fyStart}-03-01`;
  const fyTo = new Date(fyStart+1,2,0).toISOString().slice(0,10);
- const yearTxQ=useQuery({queryKey:["report-financial-year",id,fyFrom,fyTo],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filter({business_id:id,date:{$gte:fyFrom,$lte:fyTo}},"date")});
- const txQ=useQuery({queryKey:["report-transactions",id,from,to],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filter({business_id:id,date:{$gte:from,$lte:to}},"date")});
+ const yearTxQ=useQuery({queryKey:["report-financial-year",id,fyFrom,fyTo],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filterAll({business_id:id,date:{$gte:fyFrom,$lte:fyTo}},"date")});
+ const txQ=useQuery({queryKey:["report-transactions",id,from,to],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filterAll({business_id:id,date:{$gte:from,$lte:to}},"date")});
  const invoicesQ=useQuery({queryKey:["report-invoices",id],enabled:Boolean(id),queryFn:()=>base44.entities.Invoice.filter({business_id:id},"-issue_date")});
  const customerPaymentsQ=useQuery({queryKey:["report-customer-payments",id],enabled:Boolean(id),queryFn:()=>base44.entities.Payment.filter({business_id:id})});
  const suppliersQ=useQuery({queryKey:["report-suppliers",id],enabled:Boolean(id),queryFn:()=>base44.entities.Supplier.filter({business_id:id},"name")});
