@@ -72,3 +72,20 @@ export async function dataRequest(path, options = {}) {
     throw error;
   }
 }
+
+export async function uploadReceipt({businessId,transactionId,file}){
+ const form=new FormData();form.append("business_id",businessId);form.append("transaction_id",transactionId);form.append("file",file);
+ const response=await fetch(`${DATA_API_BASE}/api/receipts`,{method:"POST",headers:{Authorization:`Bearer ${getSessionToken()}`},body:form,credentials:"omit"});
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok||payload?.ok===false) throw new Error(payload?.error||`Receipt upload failed (${response.status}).`);
+ return payload.data;
+}
+export async function listReceipts({businessId,from,to}){
+ const params=new URLSearchParams({business_id:businessId});if(from)params.set("from",from);if(to)params.set("to",to);
+ return dataRequest(`/api/receipts?${params.toString()}`);
+}
+export async function downloadReceipt(receiptId){
+ const response=await fetch(`${DATA_API_BASE}/api/receipts/${encodeURIComponent(receiptId)}/download`,{headers:{Authorization:`Bearer ${getSessionToken()}`},credentials:"omit"});
+ if(!response.ok) throw new Error("Receipt download failed.");
+ return response.blob();
+}
