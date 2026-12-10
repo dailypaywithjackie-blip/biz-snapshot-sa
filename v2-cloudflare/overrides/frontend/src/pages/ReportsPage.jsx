@@ -5,6 +5,7 @@ import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency } from "@/lib/format";
 import { businessIncomeAndFees, expenseTotals, transactionParts } from "@/lib/splitTransactions";
+import { listReceipts, downloadReceipt } from "@/lib/api";
 
 function csvText(rows){return "\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");}
 function crc32(bytes){let crc=-1;for(const b of bytes){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xEDB88320:0);}return (crc^-1)>>>0;}
@@ -72,8 +73,15 @@ export function ReportsPage(){
    const monthly=[["Maand","Inkomste","Uitgawes","Fooie","Netto wins"],...monthlyRows.map(r=>[r.month,r.income.toFixed(2),r.expenses.toFixed(2),r.fees.toFixed(2),r.profit.toFixed(2)])];
    const categories=[["Rigting","Kategorie","Bedrag"],...annualCategoryRows.map(r=>[r.direction==="in"?"Geld In":"Geld Uit",r.category,r.amount.toFixed(2)])];
    const summary=["Biz Snapshot SA – Boekhouer-pakket",`Besigheid: ${activeBusiness?.name||""}`,`Finansiële jaar: ${fyFrom} tot ${fyTo}`,"",`Besigheidsinkomste: ${yearTotals.income.toFixed(2)}`,`Besigheidsuitgawes: ${yearTotals.expenses.toFixed(2)}`,`Fooie: ${yearTotals.fees.toFixed(2)}`,`Netto wins: ${yearTotals.profit.toFixed(2)}`].join("\\r\\n");
-   const manifest=["BIZ SNAPSHOT SA – ZIP MANIFEST",`Business: ${activeBusiness?.name||""}`,`Financial year: ${fyFrom} to ${fyTo}`,`Transactions exported: ${yearTransactions.length}`,"Original receipt files: NOT INCLUDED","Reason: V2 receipt upload/download is not yet connected to secure file storage.","No receipt files were accessible to this export. Do not treat this ZIP as containing original receipts."].join("\\r\\n");
-   const files=[{name:"00-opsomming.txt",data:summary},{name:"01-transaksies.csv",data:csvText([headers,...rows])},{name:"02-maandelikse-verslag.csv",data:csvText(monthly)},{name:"03-kategorie-opsomming.csv",data:csvText(categories)},{name:"MANIFEST-LEES-EERS.txt",data:manifest}];
+   const receiptResult=await listReceipts({businessId:id,from:fyFrom,to:fyTo});
+   const receiptFiles=receiptResult.data||[];const missing=[];
+   const files=[{name:"00-opsomming.txt",data:summary},{name:"01-transaksies.csv",data:csvText([headers,...rows])},{name:"02-maandelikse-verslag.csv",data:csvText(monthly)},{name:"03-kategorie-opsomming.csv",data:csvText(categories)}];
+   for(const receipt of receiptFiles){
+    try{const blob=await downloadReceipt(receipt.id);const bytes=new Uint8Array(await blob.arrayBuffer());const safe=String(receipt.file_name||"strokie").replace(/[^a-zA-Z0-9._-]+/g,"-");files.push({name:`strokies/${receipt.date||"datum"}-${String(receipt.transaction_id||"").slice(-6)}-${safe}`,data:bytes});}
+    catch(error){missing.push(`${receipt.file_name} (transaksie ${receipt.transaction_id}): ${error.message}`);}
+   }
+   const manifest=["BIZ SNAPSHOT SA – ZIP MANIFEST",`Besigheid: ${activeBusiness?.name||""}`,`Finansiële jaar: ${fyFrom} tot ${fyTo}`,`Transaksies uitgevoer: ${yearTransactions.length}`,`Strokies gevind: ${receiptFiles.length}`,`Strokies suksesvol ingesluit: ${files.length-4}`,`Strokies ontbreek: ${missing.length}`,...(missing.length?["","STROKIES WAT NIE INGESLUIT KON WORD NIE:",...missing]:[]),...(receiptFiles.length?[]:["Geen opgelaaide strokies vir hierdie finansiële jaar gevind nie."])].join("\\r\\n");
+   files.push({name:"MANIFEST-LEES-EERS.txt",data:manifest});
    const blob=zipStore(files);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`biz-snapshot-boekhouer-${fyStart}-${fyStart+1}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }finally{setZipping(false);}
  }
