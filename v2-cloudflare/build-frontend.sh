@@ -9,6 +9,19 @@ cat "$ROOT"/frontend-source.b64.part* | base64 --decode > "$ARCHIVE"
 gzip -t "$ARCHIVE"
 tar -xzf "$ARCHIVE" -C "$ROOT"
 
+# Ensure phones use the device viewport instead of a scaled desktop layout.
+if [[ -f "$ROOT/frontend/index.html" ]]; then
+  python3 - "$ROOT/frontend/index.html" <<'PY'
+from pathlib import Path
+import re, sys
+path = Path(sys.argv[1])
+html = path.read_text(encoding="utf-8")
+if not re.search(r'<meta[^>]+name=["\\']viewport["\\']', html, re.I):
+    html = re.sub(r'<head(\\s*>)', r'\\g<0>\\n    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">', html, count=1, flags=re.I)
+    path.write_text(html, encoding="utf-8")
+PY
+fi
+
 echo "Applying the official Biz Snapshot SA 2.0 logo..."
 mkdir -p "$ROOT/frontend/public"
 base64 --decode "$ROOT/brand-assets/Biz-Snapshot-2.0-logo-C-Donker.webp.b64" > "$ROOT/frontend/public/biz-snapshot-sa-v2-logo.webp"
