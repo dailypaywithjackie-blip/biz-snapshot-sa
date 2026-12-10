@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { importV1PlanToV2 } from "./v1ToV2Importer.mjs";
 
-function memoryEntities() {
+function memoryEntities({ failOnceIds = [] } = {}) {
+  const failedOnce = new Set(failOnceIds);
   const stores = {
     Business: new Map(),
     Account: new Map(),
@@ -13,6 +14,10 @@ function memoryEntities() {
     async get(id) { return stores[name].get(id) || null; },
     async create(value) {
       if (stores[name].has(value.id)) throw new Error("duplicate id");
+      if (name === "Transaction" && failedOnce.has(value.id)) {
+        failedOnce.delete(value.id);
+        throw new Error("Simulated D1 constraint error");
+      }
       stores[name].set(value.id, structuredClone(value));
       return value;
     },
@@ -29,10 +34,10 @@ function memoryEntities() {
 const planFixture = () => {
   const businessId = "v1biz_test";
   const transactions = [
-    { id: "t1", business_id: businessId, account_id: "a1", direction: "in", status: "paid", amount: 1000, fees: 20, expense_type: "business" },
-    { id: "t2", business_id: businessId, account_id: "a1", direction: "in", status: "outstanding", amount: 250, fees: 0, expense_type: "business" },
-    { id: "t3", business_id: businessId, account_id: "a1", direction: "out", status: "paid", amount: 100, fees: 0, expense_type: "business" },
-    { id: "t4", business_id: businessId, account_id: "a1", direction: "out", status: "paid", amount: 50, fees: 0, expense_type: "personal" },
+    { id: "t1", business_id: businessId, account_id: "a1", direction: "in", date: "2026-09-01", description: "Income one", status: "paid", amount: 1000, fees: 20, expense_type: "business" },
+    { id: "t2", business_id: businessId, account_id: "a1", direction: "in", date: "2026-09-02", description: "Income two", status: "outstanding", amount: 250, fees: 0, expense_type: "business" },
+    { id: "t3", business_id: businessId, account_id: "a1", direction: "out", date: "2026-09-03", description: "Business expense", status: "paid", amount: 100, fees: 0, expense_type: "business" },
+    { id: "t4", business_id: businessId, account_id: "a1", direction: "out", date: "2026-09-04", description: "Personal expense", status: "paid", amount: 50, fees: 0, expense_type: "personal" },
   ];
   return {
     business: { id: businessId, name: "Jackie Toets", language: "af" },
@@ -72,4 +77,26 @@ test("stops if the derived business ID belongs to a different business", async (
   await db.entities.Business.create({ id: "v1biz_test", name: "Existing customer's real business" });
   await assert.rejects(() => importV1PlanToV2(planFixture(), db.entities), /ander naam/);
   assert.equal(db.stores.Transaction.size, 0);
+});
+
+
+test("continues after a failed row and resumes without duplicating existing rows", async () => {
+  const db = memoryEntities({ failOnceIds: ["t2"] });
+  const plan = planFixture();
+
+  const first = await importV1PlanToV2(plan, db.entities);
+  assert.equal(first.completed, false);
+  assert.equal(first.verification.transactionCount, 3);
+  assert.equal(first.failedTransactions.length, 1);
+  assert.equal(first.failedTransactions[0].id, "t2");
+  assert.equal(first.failedTransactions[0].rowNumber, 2);
+  assert.equal(first.failedTransactions[0].description, "Income two");
+  assert.equal(db.stores.Transaction.size, 3);
+
+  const second = await importV1PlanToV2(plan, db.entities);
+  assert.equal(second.completed, true);
+  assert.equal(second.transactionCreated, 1);
+  assert.equal(second.transactionSkipped, 3);
+  assert.equal(second.verification.transactionCount, 4);
+  assert.equal(db.stores.Transaction.size, 4);
 });
