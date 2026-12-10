@@ -224,8 +224,13 @@ async function listReceipts(request, env, session, url) {
   const businessId = String(url.searchParams.get("business_id") || "");
   await requireTestBusiness(env, session.user_id, businessId, null);
   const result = await env.DB.prepare(
-    "SELECT id, file_name, mime_type, size_bytes, transaction_id, created_at " +
-    "FROM receipt_files WHERE owner_id = ? AND business_id = ? ORDER BY created_at, id"
+    "SELECT rf.id, rf.file_name, rf.mime_type, rf.size_bytes, rf.transaction_id, rf.created_at, " +
+    "t.transaction_date, t.description AS transaction_description, " +
+    "t.amount_cents / 100.0 AS transaction_amount, t.transaction_type " +
+    "FROM receipt_files rf " +
+    "LEFT JOIN transactions t ON t.id = rf.transaction_id " +
+    "AND t.owner_id = rf.owner_id AND t.business_id = rf.business_id " +
+    "WHERE rf.owner_id = ? AND rf.business_id = ? ORDER BY rf.created_at, rf.id"
   ).bind(session.user_id, businessId).all();
   return json({ ok: true, data: result.results || [] }, 200, corsHeaders(request));
 }
