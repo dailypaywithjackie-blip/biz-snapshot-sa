@@ -82,8 +82,8 @@ async function requireTestBusiness(env, ownerId, businessId, transactionId) {
     "SELECT id, name FROM businesses WHERE id = ? AND owner_id = ? AND is_active = 1 LIMIT 1"
   ).bind(businessId, ownerId).first();
 
-  if (!business || !String(business.name || "").startsWith("[MIGRASIE-TOETS]")) {
-    throw serviceError("Receipt migration is restricted to [MIGRASIE-TOETS] businesses.", 403);
+  if (!business) {
+    throw serviceError("This business does not belong to the signed-in account.", 403);
   }
 
   if (transactionId) {
@@ -91,7 +91,7 @@ async function requireTestBusiness(env, ownerId, businessId, transactionId) {
       "SELECT id FROM transactions WHERE id = ? AND owner_id = ? AND business_id = ? " +
       "AND transaction_type = 'expense' LIMIT 1"
     ).bind(transactionId, ownerId, businessId).first();
-    if (!transaction) throw serviceError("The linked test expense was not found.", 404);
+    if (!transaction) throw serviceError("The linked expense was not found.", 404);
   }
   return business;
 }
