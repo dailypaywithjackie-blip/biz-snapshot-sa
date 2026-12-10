@@ -133,7 +133,7 @@ export function V1MigrationPanel({ language = "af" }) {
       <div className="panel-heading">
         <div>
           <p className="eyebrow">{en ? "TEST ENVIRONMENT ONLY" : "SLEGS TOETSGEWING"}</p>
-          <h2>{en ? "Import your V1 backup into a V2 test business" : "Skuif jou V1-rugsteun na ’n V2-toetsbesigheid"}</h2>
+          <h2>{en ? "Import your V1 backup into your V2 account" : "Voer jou V1-rugsteun in jou V2-rekening in"}</h2>
           <p className="muted">{en ? "First preview the file. Nothing is sent to V2 until you confirm the test import." : "Kyk eers na die voorskou. Niks word na V2 gestuur voordat jy die toetsinvoer bevestig nie."}</p>
         </div>
       </div>
@@ -174,7 +174,7 @@ export function V1MigrationPanel({ language = "af" }) {
           <label className="checkbox-row">
             <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy || receiptBusy || Boolean(result?.completed)} />
             <span>{en
-              ? "I understand this creates a separate [MIGRATION TEST] business in my V2 account. It will not replace my existing business or change V1."
+              ? "I understand this creates a separate business in my V2 account. It will not replace my existing business or change V1."
               : "Ek verstaan dit skep ’n aparte [MIGRASIE-TOETS]-besigheid in my V2-rekening. Dit vervang nie my bestaande besigheid of verander V1 nie."}</span>
           </label>
           <div className="form-actions">
@@ -196,7 +196,7 @@ export function V1MigrationPanel({ language = "af" }) {
           <strong>{result.completed
             ? (en ? "V2 test import verified. Zero-value rows were not imported." : "V2-toetsinvoer is geverifieer. R0,00-rye is nie ingevoer nie.")
             : (en ? "The import is partially complete. Existing records are safe; retry will skip them." : "Die invoer is gedeeltelik voltooi. Bestaande rekords is veilig; ’n herhaling sal hulle oorslaan.")}</strong>
-          <p>{en ? "Test business:" : "Toetsbesigheid:"} <strong>{result.business?.name || "[MIGRASIE-TOETS]"}</strong></p>
+          <p>{en ? "Imported business:" : "Ingevoerde besigheid:"} <strong>{result.business?.name || "V1-import"}</strong></p>
           <p>{en ? "Transactions imported into V2:" : "Transaksies na V2 ingevoer:"} {result.verification.transactionCount} / {result.sourceTransactionCount}</p>
           <p>{en ? "Added this attempt:" : "Hierdie poging bygevoeg:"} {result.transactionCreated}</p>
           <p>{en ? "Already present and skipped:" : "Reeds teenwoordig en oorgeslaan:"} {result.transactionSkipped}</p>
