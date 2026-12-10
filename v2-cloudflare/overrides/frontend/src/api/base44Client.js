@@ -11,8 +11,21 @@ function createEntityFacade(entityName) {
     async filter(filters = {}, sort) {
       const params = new URLSearchParams({ filter: JSON.stringify(filters) });
       if (sort) params.set("sort", sort);
-      const result = await dataRequest(`${path}?${params.toString()}`);
+      const result = await dataRequest(path + "?" + params.toString());
       return result.data || [];
+    },
+    async filterAll(filters = {}, sort, pageSize = 1000) {
+      const allRows = [];
+      let offset = 0;
+      while (true) {
+        const params = new URLSearchParams({ filter: JSON.stringify(filters), limit: String(pageSize), offset: String(offset) });
+        if (sort) params.set("sort", sort);
+        const result = await dataRequest(path + "?" + params.toString());
+        const rows = result.data || [];
+        allRows.push(...rows);
+        if (rows.length < pageSize) return allRows;
+        offset += rows.length;
+      }
     },
     async get(id) {
       const rows = await this.filter({ id });

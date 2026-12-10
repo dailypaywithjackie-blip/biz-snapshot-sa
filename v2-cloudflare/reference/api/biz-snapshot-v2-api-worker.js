@@ -828,14 +828,15 @@ async function listEntity(env, session, entity, url) {
     Math.max(Number(url.searchParams.get("limit") || 500), 1),
     1000
   );
+  const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset") || 0)));
 
   const result = await env.DB.prepare(`
     SELECT *
     FROM ${config.table}
     WHERE ${sql}
-    ORDER BY ${sort} ${direction}
-    LIMIT ?
-  `).bind(...values, limit).all();
+    ORDER BY ${sort} ${direction}, id ASC
+    LIMIT ? OFFSET ?
+  `).bind(...values, limit, offset).all();
 
   return (result.results || []).map(row =>
     mapRow(entity, row)
@@ -1032,6 +1033,59 @@ async function deleteEntity(env, session, entity, id) {
   };
 }
 
+
+const RECEIPT_MAX_BYTES = 10 * 1024 * 1024;
+const RECEIPT_TYPES = new Set(["image/jpeg","image/png","image/webp","application/pdf"]);
+function cleanFileName(value){return String(value||"receipt").replace(/[^a-zA-Z0-9._-]+/g,"-").slice(0,100)||"receipt";}
+async function handleReceiptRoutes(request,env,session,url,headers){
+ if(!url.pathname.startsWith("/api/receipts")) return null;
+ if(!env.RECEIPTS) return json({ok:false,error:"Secure receipt storage is not configured yet."},503,headers);
+ const parts=url.pathname.split("/").filter(Boolean);
+ if(request.method==="POST" && parts.length===2){
+  const form=await request.formData();
+  const file=form.get("file"), businessId=String(form.get("business_id")||""), transactionId=String(form.get("transaction_id")||"");
+  if(!(file instanceof File)) return json({ok:false,error:"Choose a receipt file."},400,headers);
+  if(!RECEIPT_TYPES.has(file.type)) return json({ok:false,error:"Only JPG, PNG, WEBP or PDF receipts are allowed."},415,headers);
+  if(file.size<1||file.size>RECEIPT_MAX_BYTES) return json({ok:false,error:"Receipt must be 10 MB or smaller."},413,headers);
+  if(!(await checkBusiness(env,session.user_id,businessId))) return json({ok:false,error:"Business not found."},404,headers);
+  const tx=await env.DB.prepare("SELECT id FROM transactions WHERE id=? AND business_id=? AND owner_id=? LIMIT 1").bind(transactionId,businessId,session.user_id).first();
+  if(!tx) return json({ok:false,error:"Transaction not found."},404,headers);
+  const id=crypto.randomUUID(), key=`${session.user_id}/${businessId}/${transactionId}/${id}`;
+  await env.RECEIPTS.put(key,file.stream(),{httpMetadata:{contentType:file.type},customMetadata:{ownerId:session.user_id,businessId,transactionId}});
+  try{
+   await env.DB.prepare("INSERT INTO receipt_files (id,owner_id,business_id,transaction_id,object_key,file_name,mime_type,size_bytes) VALUES (?,?,?,?,?,?,?,?)")
+    .bind(id,session.user_id,businessId,transactionId,key,cleanFileName(file.name),file.type,file.size).run();
+  }catch(error){await env.RECEIPTS.delete(key);throw error;}
+  return json({ok:true,data:{id,transaction_id:transactionId,file_name:cleanFileName(file.name),mime_type:file.type,size_bytes:file.size}},201,headers);
+ }
+ if(request.method==="GET" && parts.length===2){
+  const businessId=url.searchParams.get("business_id"), from=url.searchParams.get("from"), to=url.searchParams.get("to");
+  if(!businessId||!(await checkBusiness(env,session.user_id,businessId))) return json({ok:false,error:"Business not found."},404,headers);
+  const rows=await env.DB.prepare("SELECT id,transaction_id,file_name,mime_type,size_bytes,created_at,object_key FROM receipt_files WHERE owner_id=? AND business_id=? ORDER BY created_at")
+   .bind(session.user_id,businessId).all();
+  const ids=(rows.results||[]).map(r=>r.transaction_id).filter(Boolean);
+  if(!ids.length) return json({ok:true,data:[]},200,headers);
+  const txRows=await env.DB.prepare("SELECT id,transaction_date FROM transactions WHERE owner_id=? AND business_id=?").bind(session.user_id,businessId).all();
+  const dates=new Map((txRows.results||[]).map(r=>[r.id,r.transaction_date]));
+  const data=[];
+  for(const row of rows.results||[]){
+   const date=dates.get(row.transaction_id)||"";
+   if(from&&date<from) continue;if(to&&date>to) continue;
+   data.push({id:row.id,transaction_id:row.transaction_id,date,file_name:row.file_name,mime_type:row.mime_type,size_bytes:row.size_bytes,download_url:`/api/receipts/${encodeURIComponent(row.id)}/download`});
+  }
+  return json({ok:true,data},200,headers);
+ }
+ if(request.method==="GET" && parts.length===4 && parts[3]==="download"){
+  const row=await env.DB.prepare("SELECT * FROM receipt_files WHERE id=? AND owner_id=? LIMIT 1").bind(decodeURIComponent(parts[2]),session.user_id).first();
+  if(!row) return json({ok:false,error:"Receipt not found."},404,headers);
+  const object=await env.RECEIPTS.get(row.object_key);
+  if(!object) return json({ok:false,error:"Receipt file is missing from storage."},404,headers);
+  const outHeaders=new Headers(headers);outHeaders.set("Content-Type",row.mime_type);outHeaders.set("Content-Length",String(row.size_bytes));outHeaders.set("Content-Disposition",`attachment; filename="${cleanFileName(row.file_name)}"`);outHeaders.set("Cache-Control","private, no-store");
+  return new Response(object.body,{status:200,headers:outHeaders});
+ }
+ return json({ok:false,error:"Receipt route not found."},404,headers);
+}
+
 async function handle(request, env) {
   const headers = corsHeaders(request, env);
 
@@ -1083,6 +1137,12 @@ if (
   }
 
   const session = await authenticate(request, env);
+  if (!session) {
+    return json({ok:false,error:"Session expired. Please sign in again."},401,headers);
+  }
+  const receiptResponse=await handleReceiptRoutes(request,env,session,url,headers);
+  if(receiptResponse) return receiptResponse;
+
 
   if (!session) {
     return json({

@@ -6,6 +6,7 @@ import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { encodeSplitNote, decodeSplitNote } from "@/lib/splitTransactions";
+import { uploadReceipt } from "@/lib/api";
 import "@/styles/feature-additions.css";
 
 const INCOME = ["Sales", "Services", "Digital Products", "Other"];
@@ -20,6 +21,7 @@ export function TransactionsPage() {
   const [form, setForm] = useState(blank);
   const [splitOn, setSplitOn] = useState(false);
   const [splits, setSplits] = useState([]);
+  const [receiptFile,setReceiptFile]=useState(null);
   const classes = [
     ["business", t("transactions.business")], ["personal", t("transactions.personal")],
     ["sars", t("transactions.sars")], ["giving", t("transactions.giving")], ["uncertain", t("transactions.uncertain")],
@@ -43,7 +45,7 @@ export function TransactionsPage() {
         note: splitOn ? encodeSplitNote(form.note, splits) : form.note.trim(),
       });
     },
-    onSuccess: async () => { await qc.invalidateQueries(); setForm(blank()); setSplitOn(false); setSplits([]); },
+    onSuccess: async (transaction) => { if(receiptFile){try{await uploadReceipt({businessId:id,transactionId:transaction.id,file:receiptFile});}catch(error){window.alert((language==="en"?"Transaction saved, but receipt upload failed: ":"Transaksie gestoor, maar strokie kon nie oplaai nie: ")+error.message);}} await qc.invalidateQueries(); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); },
   });
 
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -79,6 +81,8 @@ export function TransactionsPage() {
           {form.direction === "in" ? <label>{t("transactions.fees")}<input type="number" min="0" step="0.01" value={form.fees} onChange={(event) => update("fees", event.target.value)} /></label> :
             !splitOn ? <label>{t("transactions.expenseFor")}<select value={form.expense_type} onChange={(event) => update("expense_type", event.target.value)}>{classes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label> : null}
           <label className="form-field-wide">{t("transactions.note")}<input value={form.note} onChange={(event) => update("note", event.target.value)} /></label>
+          <label className="form-field-wide">{language==="en"?"Attach receipt (JPG, PNG, WEBP or PDF; max 10 MB)":"Heg strokie aan (JPG, PNG, WEBP of PDF; maks. 10 MB)"}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event=>setReceiptFile(event.target.files?.[0]||null)} /></label>
+
           <div className="form-field-wide split-toggle-row">
             <div><strong>{t("transactions.splitPrompt")}</strong><small>{t("transactions.splitHint")}</small></div>
             <button type="button" className={splitOn ? "secondary-button split-toggle on" : "secondary-button split-toggle"} onClick={toggleSplit}><Split size={16} />{splitOn ? t("transactions.splitOn") : t("transactions.splitOff")}</button>
