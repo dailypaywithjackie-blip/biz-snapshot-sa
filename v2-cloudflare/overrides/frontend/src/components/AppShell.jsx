@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/AuthContext";
 import { useBusinesses } from "@/lib/BusinessContext";
@@ -27,6 +27,7 @@ export function AppShell(props) {
 
 function AppShellContent({ children }) {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const { businesses, activeBusiness, selectBusiness, refresh } = useBusinesses();
   const { language, setLanguage, t } = useLanguage();
   const queryClient = useQueryClient();
@@ -57,6 +58,14 @@ function AppShellContent({ children }) {
       setShowNewBusiness(false);
     },
   });
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } finally {
+      navigate({ to: "/login", replace: true });
+    }
+  };
 
   const switchLanguage = async () => {
     const next = language === "af" ? "en" : "af";
@@ -95,7 +104,7 @@ function AppShellContent({ children }) {
           <div className="user-email">{user?.email || ""}</div>
           <div className="footer-actions">
             <button className="small-action" type="button" onClick={switchLanguage}><Languages size={15} />{language === "af" ? "English" : "Afrikaans"}</button>
-            <button className="small-action" type="button" onClick={() => { void logout(); }}><LogOut size={15} />{t("shell.logout")}</button>
+            <button className="small-action" type="button" onClick={handleLogout}><LogOut size={15} />{t("shell.logout")}</button>
           </div>
         </div>
       </aside>
