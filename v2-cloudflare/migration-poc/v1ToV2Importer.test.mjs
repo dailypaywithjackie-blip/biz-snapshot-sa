@@ -100,3 +100,35 @@ test("continues after a failed row and resumes without duplicating existing rows
   assert.equal(second.verification.transactionCount, 4);
   assert.equal(db.stores.Transaction.size, 4);
 });
+
+
+test("does not send zero-value V1 rows to D1 and reports them explicitly", async () => {
+  const db = memoryEntities();
+  const plan = planFixture();
+  plan.transactions.push({
+    id: "t-zero",
+    business_id: plan.business.id,
+    account_id: plan.account.id,
+    direction: "in",
+    date: "2026-09-21",
+    description: "Toets",
+    status: "paid",
+    amount: 0,
+    fees: 0,
+    expense_type: "business",
+  });
+  plan.summary.transactionCount = 5;
+
+  const result = await importV1PlanToV2(plan, db.entities);
+
+  assert.equal(result.completed, true);
+  assert.equal(result.sourceTransactionCount, 5);
+  assert.equal(result.verification.expectedTransactions, 4);
+  assert.equal(result.verification.transactionCount, 4);
+  assert.equal(result.excludedZeroAmountTransactions.length, 1);
+  assert.equal(result.excludedZeroAmountTransactions[0].id, "t-zero");
+  assert.equal(result.excludedZeroAmountTransactions[0].date, "2026-09-21");
+  assert.equal(result.excludedZeroAmountTransactions[0].amount, 0);
+  assert.equal(db.stores.Transaction.size, 4);
+  assert.equal(result.totalsMatch, true);
+});
