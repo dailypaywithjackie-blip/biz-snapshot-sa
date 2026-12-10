@@ -32,7 +32,7 @@ test("accepts a valid V1 backup", () => {
 });
 
 test("maps V1 business, account and transactions to V2 API shapes", () => {
-  const plan = buildV2MigrationPlan(fixture);
+  const plan = buildV2MigrationPlan(fixture, { ownerId: "v2-user-jackie" });
   assert.equal(plan.business.name, "Jackie Toets");
   assert.equal(plan.business.currency, "ZAR");
   assert.equal(plan.account.business_id, plan.business.id);
@@ -48,14 +48,14 @@ test("maps V1 business, account and transactions to V2 API shapes", () => {
 });
 
 test("preserves old reserve data and month checks as V2 app settings", () => {
-  const plan = buildV2MigrationPlan(fixture);
+  const plan = buildV2MigrationPlan(fixture, { ownerId: "v2-user-jackie" });
   assert.equal(plan.appSettings.some(item => item.setting_key === "v1_sars_paid_by_fy"), true);
   assert.equal(plan.appSettings.some(item => item.setting_key === "v1_giving_paid_by_fy"), true);
   assert.equal(plan.appSettings.some(item => item.setting_key === "v1_month_check_2026_8"), true);
 });
 
 test("calculates V1 totals without losing fees or personal expenses", () => {
-  const plan = buildV2MigrationPlan(fixture);
+  const plan = buildV2MigrationPlan(fixture, { ownerId: "v2-user-jackie" });
   assert.deepEqual(plan.summary, {
     transactionCount: 4,
     monthCheckCount: 1,
@@ -70,14 +70,14 @@ test("calculates V1 totals without losing fees or personal expenses", () => {
 });
 
 test("flags receipts as pending instead of pretending they were uploaded", () => {
-  const plan = buildV2MigrationPlan(fixture);
+  const plan = buildV2MigrationPlan(fixture, { ownerId: "v2-user-jackie" });
   assert.equal(plan.receiptsPending[0].hasFileData, true);
   assert.equal(plan.safeToWriteAutomatically, false);
   assert.equal(plan.warnings.some(item => item.includes("R2")), true);
 });
 
 test("keeps V1 receipt bytes in the browser plan and maps the related V2 expense", () => {
-  const plan = buildV2MigrationPlan(fixture);
+  const plan = buildV2MigrationPlan(fixture, { ownerId: "v2-user-jackie" });
   assert.equal(plan.receiptUploads.length, 1);
   assert.equal(plan.receiptUploads[0].hasFileData, true);
   assert.equal(plan.receiptUploads[0].blobData, "data:image/jpeg;base64,AAAA");
@@ -90,4 +90,29 @@ test("rejects duplicate transaction IDs", () => {
   const bad = structuredClone(fixture);
   bad.transactions[1].id = bad.transactions[0].id;
   assert.equal(validateV1Backup(bad).valid, false);
+});
+
+
+test("keeps IDs stable for the same owner and same backup", () => {
+  const first = buildV2MigrationPlan(fixture, { ownerId: "v2-user-one" });
+  const retry = buildV2MigrationPlan(fixture, { ownerId: "v2-user-one" });
+  assert.equal(first.business.id, retry.business.id);
+  assert.equal(first.account.id, retry.account.id);
+  assert.deepEqual(first.transactions.map(row => row.id), retry.transactions.map(row => row.id));
+  assert.deepEqual(first.appSettings.map(row => row.id), retry.appSettings.map(row => row.id));
+  assert.deepEqual(first.receiptUploads.map(row => row.id), retry.receiptUploads.map(row => row.id));
+});
+
+test("creates separate IDs when two V2 owners upload the same V1 backup", () => {
+  const first = buildV2MigrationPlan(fixture, { ownerId: "v2-user-one" });
+  const second = buildV2MigrationPlan(fixture, { ownerId: "v2-user-two" });
+  assert.notEqual(first.business.id, second.business.id);
+  assert.notEqual(first.account.id, second.account.id);
+  assert.notEqual(first.transactions[0].id, second.transactions[0].id);
+  assert.notEqual(first.appSettings[0].id, second.appSettings[0].id);
+  assert.notEqual(first.receiptUploads[0].id, second.receiptUploads[0].id);
+});
+
+test("refuses to build a migration plan without an authenticated V2 owner", () => {
+  assert.throws(() => buildV2MigrationPlan(fixture), /V2-gebruiker/);
 });
