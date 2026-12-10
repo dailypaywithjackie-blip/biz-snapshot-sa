@@ -6,7 +6,7 @@ import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency } from "@/lib/format";
 import { businessIncomeAndFees, expenseTotals, transactionParts } from "@/lib/splitTransactions";
 
-function csvText(rows){return "\\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\\r\\n");}
+function csvText(rows){return "\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");}
 function crc32(bytes){let crc=-1;for(const b of bytes){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xEDB88320:0);}return (crc^-1)>>>0;}
 function zipStore(files){
  const enc=new TextEncoder();const chunks=[];const central=[];let offset=0;
