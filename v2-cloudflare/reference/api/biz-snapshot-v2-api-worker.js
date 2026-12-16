@@ -488,6 +488,7 @@ function mapRow(entity, row) {
     out.payment_methods = safeJson(row.payment_methods_json, ["eft"]);
 
     if (entity === "Invoice") {
+      out.customer_name = row.customer_name_snapshot || "";
       out.amount_paid = fromCents(row.imported_amount_paid_cents);
       const storedInvoiceStatus = row.base44_status || row.status;
       out.status = storedInvoiceStatus === "partially_paid"
@@ -507,7 +508,10 @@ function mapRow(entity, row) {
     out.amount = fromCents(row.amount_cents);
   }
   if (entity === "ReservePayment") out.entry_type = row.entry_type || "payment";
-  if (entity === "TaxYear") out.is_current = Number(row.is_active) === 1;
+  if (entity === "TaxYear") {
+    out.is_current = Number(row.is_active) === 1;
+    out.brackets = safeJson(row.brackets_json, []);
+  }
 
   return out;
 }
