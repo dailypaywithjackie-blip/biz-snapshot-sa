@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatDate } from "@/lib/format";
 import { businessIncomeAndFees, expenseTotals } from "@/lib/splitTransactions";
 
 const YEAR = "2027";
@@ -29,6 +29,12 @@ export function SarsPage() {
   const { activeBusiness } = useBusinesses();
   const { language, t } = useLanguage();
   const id = activeBusiness?.id;
+  const qc = useQueryClient();
+  const [reserveDate, setReserveDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reserveAmount, setReserveAmount] = useState("");
+  const [reserveNote, setReserveNote] = useState("");
+  const [reserveEntryType, setReserveEntryType] = useState("payment");
+  const [editingReserve, setEditingReserve] = useState(null);
   const query = useQuery({
     queryKey: ["sars-transactions", id],
     enabled: Boolean(id),
@@ -38,10 +44,42 @@ export function SarsPage() {
   const [salary, setSalary] = useState("");
   const [other, setOther] = useState("");
   const [paye, setPaye] = useState("");
+  const reserves = useQuery({
+    queryKey: ["reserve-payments", id, "sars"],
+    enabled: Boolean(id),
+    queryFn: () => base44.entities.ReservePayment.filter({ business_id: id, reserve_type: "sars" }, "-date"),
+  });
+  const reserveSave = useMutation({
+    mutationFn: () => {
+      const value = Number(reserveAmount);
+      if (!(value > 0)) throw new Error(language === "en" ? "Enter an amount greater than zero." : "Voer 'n bedrag groter as nul in.");
+      const payload = { business_id: id, reserve_type: "sars", date: reserveDate, amount: Math.round(value * 100) / 100, note: reserveNote.trim(), entry_type: reserveEntryType };
+      return editingReserve
+        ? base44.entities.ReservePayment.update(editingReserve.id, payload)
+        : base44.entities.ReservePayment.create(payload);
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["reserve-payments", id, "sars"] });
+      setReserveAmount(""); setReserveNote(""); setReserveEntryType("payment"); setEditingReserve(null);
+    },
+  });
+  const startReserveEdit = (item) => {
+    setEditingReserve(item); setReserveDate(item.date || new Date().toISOString().slice(0, 10));
+    setReserveAmount(String(item.amount ?? "")); setReserveNote(item.note || "");
+    setReserveEntryType(item.entry_type || "payment");
+  };
+  const cancelReserveEdit = () => {
+    setEditingReserve(null); setReserveAmount(""); setReserveNote(""); setReserveEntryType("payment");
+    setReserveDate(new Date().toISOString().slice(0, 10));
+  };
   const transactions = query.data || [];
   const { income, fees } = businessIncomeAndFees(transactions);
   const expenses = expenseTotals(transactions).business;
   const profit = income - fees - expenses;
+  const plannedReserve = Math.max(0, profit) * Number(activeBusiness?.sars_reserve_rate ?? 0.25);
+  const reserveRows = reserves.data || [];
+  const reservePaid = reserveRows.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const reserveRemaining = plannedReserve - reservePaid;
   const totalIncome = n(salary) + Math.max(0, profit) + n(other);
   const beforeRebate = grossTax(totalIncome);
   const afterRebate = Math.max(0, beforeRebate - REBATES[age]);
@@ -65,6 +103,43 @@ export function SarsPage() {
             <Stat label={t("sars.income")} value={income} />
             <Stat label={t("sars.expenses")} value={expenses + fees} />
             <Stat label={t("sars.profit")} value={profit} highlight />
+          </section>
+
+          <section className="panel">
+            <h2>{language === "en" ? "SARS reserve tracker" : "SARS-reserwe tracker"}</h2>
+            <p className="muted">{language === "en" ? "Track the amount planned, paid to SARS, and transferred into your SARS savings account. Both entries reduce the remaining reserve, but are shown separately." : "Hou rekord van die bedrag wat jy beplan om opsy te sit, aan SARS betaal het, en na jou SARS-spaarrekening oorgeplaas het. Albei verminder die bedrag wat oorbly, maar word apart gewys."}</p>
+            <div className="stats-grid compact-stats">
+              <Stat label={language === "en" ? "Planned SARS reserve" : "Beplande SARS-reserwe"} value={plannedReserve} />
+              <Stat label={language === "en" ? "Paid / transferred" : "Betaal / oorgeplaas"} value={reservePaid} />
+              <Stat label={language === "en" ? "Remaining" : "Oorbly"} value={reserveRemaining} highlight />
+            </div>
+            <div className="record-list">
+              <div className="record-row"><div><strong>{language === "en" ? "Paid to SARS" : "Aan SARS betaal"}</strong></div><b>{formatCurrency(reserveRows.filter(x => (x.entry_type || "payment") === "payment").reduce((sum,x)=>sum+Number(x.amount||0),0))}</b></div>
+              <div className="record-row"><div><strong>{language === "en" ? "Transferred to SARS savings" : "Na SARS-spaarrekening oorgeplaas"}</strong></div><b>{formatCurrency(reserveRows.filter(x => x.entry_type === "transfer").reduce((sum,x)=>sum+Number(x.amount||0),0))}</b></div>
+            </div>
+            <form className="form-grid" onSubmit={(event) => { event.preventDefault(); reserveSave.mutate(); }}>
+              <label>{language === "en" ? "Entry type" : "Tipe inskrywing"}<select value={reserveEntryType} onChange={(event)=>setReserveEntryType(event.target.value)}>
+                <option value="payment">{language === "en" ? "Payment to SARS" : "Betaling aan SARS"}</option>
+                <option value="transfer">{language === "en" ? "Transfer to SARS savings" : "Oorplasing na SARS-spaarrekening"}</option>
+              </select></label>
+              <label>{language === "en" ? "Date" : "Datum"}<input type="date" required value={reserveDate} onChange={(event)=>setReserveDate(event.target.value)} /></label>
+              <label>{language === "en" ? "Amount (R)" : "Bedrag (R)"}<input type="number" min="0.01" step="0.01" required value={reserveAmount} onChange={(event)=>setReserveAmount(event.target.value)} /></label>
+              <label className="form-field-wide">{language === "en" ? "Note" : "Nota"}<input value={reserveNote} onChange={(event)=>setReserveNote(event.target.value)} /></label>
+              <div className="form-actions">
+                <button className="primary-button" disabled={reserveSave.isPending}>{reserveSave.isPending ? (language === "en" ? "Saving…" : "Stoor…") : editingReserve ? (language === "en" ? "Update entry" : "Werk inskrywing by") : (language === "en" ? "Save entry" : "Stoor inskrywing")}</button>
+                {editingReserve && <button type="button" className="secondary-button" onClick={cancelReserveEdit}>{language === "en" ? "Cancel" : "Kanselleer"}</button>}
+              </div>
+            </form>
+            {reserveSave.error && <p className="error-note">{reserveSave.error.message}</p>}
+            {reserves.error && <p className="error-note">{reserves.error.message}</p>}
+            <h3>{language === "en" ? "Reserve history" : "Reserwegeskiedenis"}</h3>
+            {reserves.isLoading ? <p>{language === "en" ? "Loading…" : "Laai…"}</p> : !reserveRows.length ? <p className="empty-state">{language === "en" ? "No SARS entries recorded yet." : "Nog geen SARS-inskrywings aangeteken nie."}</p> : (
+              <div className="record-list">{reserveRows.map(item => <div className="record-row" key={item.id}>
+                <div><strong>{formatDate(item.date)} · {item.entry_type === "transfer" ? (language === "en" ? "Transfer to savings" : "Oorplasing na spaargeld") : (language === "en" ? "Payment to SARS" : "Betaling aan SARS")}</strong><small>{item.note}</small></div>
+                <b>{formatCurrency(item.amount)}</b>
+                <button type="button" className="secondary-button compact" onClick={()=>startReserveEdit(item)}>{language === "en" ? "Edit" : "Wysig"}</button>
+              </div>)}</div>
+            )}
           </section>
 
           <section className="panel">
