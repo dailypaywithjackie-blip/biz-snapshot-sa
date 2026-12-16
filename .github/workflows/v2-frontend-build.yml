@@ -6,6 +6,7 @@ on:
       - v2-cloudflare
       - v2-feature-additions-2026-12-09
       - reports-zip-addition-dec-2026
+      - v2-dec-2026-money-management-improvements
     paths:
       - "v2-cloudflare/frontend-source.b64.part*"
       - "v2-cloudflare/brand-assets/**"
