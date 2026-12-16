@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownLeft, ArrowUpRight, Plus, Trash2, Split } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Plus, Trash2, Split, Pencil } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
@@ -22,6 +22,7 @@ export function TransactionsPage() {
   const [splitOn, setSplitOn] = useState(false);
   const [splits, setSplits] = useState([]);
   const [receiptFile,setReceiptFile]=useState(null);
+  const [editingTransaction,setEditingTransaction]=useState(null);
   const classes = [
     ["business", t("transactions.business")], ["personal", t("transactions.personal")],
     ["sars", t("transactions.sars")], ["giving", t("transactions.giving")], ["uncertain", t("transactions.uncertain")],
@@ -37,18 +38,31 @@ export function TransactionsPage() {
       if (!accountId) throw new Error(t("transactions.firstAccount"));
       if (!(Number(form.amount) > 0)) throw new Error(language === "en" ? "Enter an amount greater than zero." : "Voer 'n bedrag groter as nul in.");
       if (splitOn && !balanced) throw new Error(language === "en" ? "The split amounts must equal the original transaction total." : "Die verdeelde bedrae moet presies gelyk wees aan die oorspronklike bedrag.");
-      return base44.entities.Transaction.create({
+      const payload = {
         ...form, business_id: id, account_id: accountId, currency: activeBusiness?.currency || "ZAR",
         amount: Number(form.amount), fees: form.direction === "in" ? Number(form.fees || 0) : 0,
         category: splitOn ? (language === "en" ? "Split transaction" : "Verdeelde transaksie") : form.category,
         expense_type: splitOn ? "business" : form.expense_type,
         note: splitOn ? encodeSplitNote(form.note, splits) : form.note.trim(),
-      });
+      };
+      return editingTransaction
+        ? base44.entities.Transaction.update(editingTransaction.id, payload)
+        : base44.entities.Transaction.create(payload);
     },
-    onSuccess: async (transaction) => { if(receiptFile){try{await uploadReceipt({businessId:id,transactionId:transaction.id,file:receiptFile});}catch(error){window.alert((language==="en"?"Transaction saved, but receipt upload failed: ":"Transaksie gestoor, maar strokie kon nie oplaai nie: ")+error.message);}} await qc.invalidateQueries(); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); },
+    onSuccess: async (transaction) => { if(receiptFile){try{await uploadReceipt({businessId:id,transactionId:transaction.id,file:receiptFile});}catch(error){window.alert((language==="en"?"Transaction saved, but receipt upload failed: ":"Transaksie gestoor, maar strokie kon nie oplaai nie: ")+error.message);}} await qc.invalidateQueries(); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); setEditingTransaction(null); },
   });
 
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const startEdit = (item) => {
+    const decoded = decodeSplitNote(item.note || "");
+    const hasSplits = Boolean(decoded.splits?.length);
+    setEditingTransaction(item);
+    setForm({ direction: item.direction || "out", date: item.date || "", description: item.description || "", party: item.party || "", category: item.category || (item.direction === "in" ? "Services" : "Stock & Materials"), amount: String(item.amount ?? ""), fees: String(item.fees ?? 0), expense_type: item.expense_type || "business", status: item.status || "paid", account_id: item.account_id || "", note: hasSplits ? decoded.note || "" : item.note || "" });
+    setSplitOn(hasSplits);
+    setSplits(hasSplits ? decoded.splits : []);
+    setReceiptFile(null);
+  };
+  const cancelEdit = () => { setEditingTransaction(null); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); };
   const direction = (value) => { setForm((current) => ({ ...current, direction: value, category: value === "in" ? "Services" : "Stock & Materials", expense_type: "business", fees: value === "in" ? current.fees : "0" })); setSplitOn(false); setSplits([]); };
   const toggleSplit = () => { if (!splitOn) setSplits([{ category: form.category, classification: form.expense_type, amount: form.amount }, { category: "", classification: "business", amount: "" }]); else setSplits([]); setSplitOn((value) => !value); };
   const updatePart = (index, key, value) => setSplits((items) => items.map((item, i) => i === index ? { ...item, [key]: value } : item));
@@ -59,7 +73,7 @@ export function TransactionsPage() {
     <div className="page-wrap">
       <PageTitle title={t("transactions.title")} note={t("transactions.subtitle")} />
       <section className="panel">
-        <h2>{t("transactions.add")}</h2>
+        <h2>{editingTransaction ? (language === "en" ? "Edit transaction" : "Wysig transaksie") : t("transactions.add")}</h2>
         <form className="form-grid" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
           <div className="form-field-wide">
             <span className="field-label">{t("transactions.choose")}</span>
@@ -100,7 +114,7 @@ export function TransactionsPage() {
             <div className="split-total-row"><span>{language === "en" ? "Allocated" : "Verdeel"}: {formatCurrency(splitTotal)}</span><strong className={balanced ? "positive" : "negative"}>{balanced ? t("transactions.balanced") : t("transactions.needsAllocate", { amount: formatCurrency(Number(form.amount || 0) - splitTotal) })}</strong></div>
             <p className="micro-note">{t("transactions.notDuplicated")}</p>
           </div>}
-          <div className="form-actions"><button className="primary-button" disabled={save.isPending || !accountId || (splitOn && !balanced)}>{save.isPending ? t("transactions.saving") : t("transactions.save")}</button></div>
+          <div className="form-actions"><button className="primary-button" disabled={save.isPending || !accountId || (splitOn && !balanced)}>{save.isPending ? t("transactions.saving") : editingTransaction ? (language === "en" ? "Update transaction" : "Werk transaksie by") : t("transactions.save")}</button>{editingTransaction && <button type="button" className="secondary-button" onClick={cancelEdit}>{language === "en" ? "Cancel" : "Kanselleer"}</button>}</div>
         </form>
         {!accounts.isLoading && !accounts.data?.length && <p className="error-note">{t("transactions.firstAccount")}</p>}
         {save.error && <p className="error-note">{save.error.message}</p>}
@@ -110,12 +124,12 @@ export function TransactionsPage() {
         <div className="panel-heading"><h2>{t("transactions.list")}</h2><span className="count-pill">{query.data?.length || 0}</span></div>
         {query.isLoading ? <p>{language === "en" ? "Loading…" : "Laai…"}</p> : query.error ? <p className="error-note">{query.error.message}</p> : !query.data?.length ? <p className="empty-state">{t("transactions.empty")}</p> : (
           <div className="table-wrap"><table>
-            <thead><tr><th>{t("transactions.date")}</th><th>{t("transactions.description")}</th><th>{language === "en" ? "Category / split" : "Kategorie / verdeling"}</th><th>{language === "en" ? "Type" : "Tipe"}</th><th>{t("transactions.total")}</th></tr></thead>
+            <thead><tr><th>{t("transactions.date")}</th><th>{t("transactions.description")}</th><th>{language === "en" ? "Category / split" : "Kategorie / verdeling"}</th><th>{language === "en" ? "Type" : "Tipe"}</th><th>{t("transactions.total")}</th><th>{language === "en" ? "Action" : "Aksie"}</th></tr></thead>
             <tbody>{query.data.map((item) => {
               const decoded = decodeSplitNote(item.note || "");
               const split = Boolean(decoded.splits?.length);
               const summary = split ? decoded.splits.map((part) => part.category + ": " + formatCurrency(part.amount)).join(" · ") : item.category;
-              return <tr key={item.id}><td>{formatDate(item.date)}</td><td>{item.description || item.party}</td><td>{summary}{split && <small>{language === "en" ? "One bank transaction" : "Een banktransaksie"} · {decoded.splits.length} {language === "en" ? "parts" : "dele"}</small>}</td><td>{item.direction === "in" ? t("transactions.inLabel") : item.expense_type === "personal" ? t("transactions.personal") : t("transactions.outLabel")}</td><td className="money">{item.direction === "in" ? "+" : "−"}{formatCurrency(item.amount)}</td></tr>;
+              return <tr key={item.id}><td>{formatDate(item.date)}</td><td>{item.description || item.party}</td><td>{summary}{split && <small>{language === "en" ? "One bank transaction" : "Een banktransaksie"} · {decoded.splits.length} {language === "en" ? "parts" : "dele"}</small>}</td><td>{item.direction === "in" ? t("transactions.inLabel") : item.expense_type === "personal" ? t("transactions.personal") : t("transactions.outLabel")}</td><td className="money">{item.direction === "in" ? "+" : "−"}{formatCurrency(item.amount)}</td><td><button type="button" className="secondary-button compact" onClick={() => startEdit(item)} aria-label={language === "en" ? "Edit transaction" : "Wysig transaksie"}><Pencil size={14} /> {language === "en" ? "Edit" : "Wysig"}</button></td></tr>;
             })}</tbody>
           </table></div>
         )}
