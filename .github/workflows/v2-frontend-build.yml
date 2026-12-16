@@ -43,6 +43,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: biz-snapshot-v2-frontend-dist
-          path: v2-cloudflare/frontend-dist/
+          path: v2-cloudflare/frontend/dist/
           if-no-files-found: error
           retention-days: 7
