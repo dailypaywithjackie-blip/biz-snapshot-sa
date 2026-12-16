@@ -38,3 +38,11 @@ jobs:
         run: node --check v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js
       - name: Reassemble and build V2 frontend
         run: bash v2-cloudflare/build-frontend.sh
+
+      - name: Package frontend for Cloudflare Pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: biz-snapshot-v2-frontend-dist
+          path: v2-cloudflare/frontend-dist/
+          if-no-files-found: error
+          retention-days: 7
