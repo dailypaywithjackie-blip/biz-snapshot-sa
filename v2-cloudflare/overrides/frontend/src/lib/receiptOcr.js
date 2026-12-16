@@ -10,12 +10,18 @@ export async function readReceiptImage(file, onProgress = () => {}) {
     tesseractPromise = import(/* @vite-ignore */ "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
   }
   const Tesseract = await tesseractPromise;
-  const result = await Tesseract.recognize(file, "eng", {
-    logger: (message) => {
-      if (message.status === "recognizing text") onProgress(Math.round((message.progress || 0) * 100));
-    },
-  });
-  return result.data.text || "";
+  let worker;
+  try {
+    worker = await Tesseract.createWorker("eng", 1, {
+      logger: (message) => {
+        if (message.status === "recognizing text") onProgress(Math.round((message.progress || 0) * 100));
+      },
+    });
+    const result = await worker.recognize(file);
+    return result.data.text || "";
+  } finally {
+    if (worker) await worker.terminate();
+  }
 }
 
 export function suggestReceiptFields(text) {
