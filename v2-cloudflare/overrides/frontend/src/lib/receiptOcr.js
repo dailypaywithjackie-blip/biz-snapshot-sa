@@ -32,11 +32,13 @@ export function suggestReceiptFields(text) {
     const match = line.match(/(?:R\s*)?([0-9]{1,3}(?:[, ]?[0-9]{3})*(?:\.[0-9]{2})|[0-9]+\.[0-9]{2})\s*$/i);
     if (match) money.push(Number(match[1].replace(/[, ]/g, "")));
   }
-  const totalLine = lines.find((line) => /total|amount due|grand total/i.test(line));
-  const vatLine = lines.find((line) => /vat|tax/i.test(line));
-  const parseAmount = (line) => {
-    const match = String(line || "").match(/([0-9]+(?:[, ]?[0-9]{3})*(?:\.[0-9]{2})|[0-9]+\.[0-9]{2})\s*$/);
-    return match ? Number(match[1].replace(/[, ]/g, "")) : 0;
+  const totalLine = lines.find((line) => /\\b(total|amount due|grand total)\\b/i.test(line));
+  const vatLine = lines.find((line) => /\\b(vat|tax)\\b/i.test(line));
+  const parseAmount = (line, preferFirst = false) => {
+    const matches = [...String(line || "").matchAll(/(?:R\\s*)?([0-9]{1,3}(?:[, ]?[0-9]{3})*(?:\\.[0-9]{2})|[0-9]+\\.[0-9]{2})/gi)];
+    if (!matches.length) return 0;
+    const selected = preferFirst ? matches[0] : matches[matches.length - 1];
+    return Number(selected[1].replace(/[, ]/g, ""));
   };
   const dateMatch = text.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b|\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/);
   let date = "";
@@ -50,7 +52,7 @@ export function suggestReceiptFields(text) {
     date,
     subtotal: 0,
     vat: parseAmount(vatLine),
-    total: parseAmount(totalLine) || (money.length ? money[money.length - 1] : 0),
+    total: parseAmount(totalLine, true) || (money.length ? money[money.length - 1] : 0),
     items: lines.slice(0, 40),
   };
 }
