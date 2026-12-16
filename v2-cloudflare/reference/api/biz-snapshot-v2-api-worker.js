@@ -274,6 +274,7 @@ const ENTITY = {
       "payment_date",
       "amount_cents",
       "note",
+      "entry_type",
     ],
     business: true,
   },
@@ -569,6 +570,7 @@ function mapRow(entity, row) {
     out.date = row.payment_date || row.paid_date;
     out.amount = fromCents(row.amount_cents);
   }
+  if (entity === "ReservePayment") out.entry_type = row.entry_type || "payment";
 
   return out;
 }
