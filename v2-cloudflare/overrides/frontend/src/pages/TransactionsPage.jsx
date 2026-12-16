@@ -44,6 +44,12 @@ export function TransactionsPage() {
       if (!accountId) throw new Error(t("transactions.firstAccount"));
       if (!(Number(form.amount) > 0)) throw new Error(language === "en" ? "Enter an amount greater than zero." : "Voer 'n bedrag groter as nul in.");
       if (splitOn && !balanced) throw new Error(language === "en" ? "The split amounts must equal the original transaction total." : "Die verdeelde bedrae moet presies gelyk wees aan die oorspronklike bedrag.");
+      if (receiptFile && Number(receiptFields.total) > 0) {
+        const allocatedCents = receiptAllocations.reduce((sum, item) => sum + Math.round((Number(item.amount) || 0) * 100), 0);
+        if (allocatedCents !== Math.round(Number(receiptFields.total) * 100) || receiptAllocations.some(item => !item.category.trim() || !(Number(item.amount) > 0))) {
+          throw new Error(language === "en" ? "Receipt allocations must equal the receipt total exactly." : "Die strokie-verdelings moet presies gelyk wees aan die strokietotaal.");
+        }
+      }
       const payload = {
         ...form, business_id: id, account_id: accountId, currency: activeBusiness?.currency || "ZAR",
         amount: Number(form.amount), fees: form.direction === "in" ? Number(form.fees || 0) : 0,
