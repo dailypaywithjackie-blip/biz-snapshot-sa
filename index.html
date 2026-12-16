@@ -979,35 +979,34 @@ async function prepareReceiptForOCR(file){
 async function runOCR(){
   const f=$('#scanFile').files[0];
   if(!f) return toast(tr('chooseReceipt'));
-
   const btn=$('#ocrBtn');
   btn.disabled=true;
   $('#ocrStatus').textContent=tr('scanReading');
-
+  let worker=null;
   try{
     await loadOCR();
+    if(!window.Tesseract || typeof window.Tesseract.createWorker!=='function'){
+      throw new Error('Tesseract.js createWorker API is unavailable');
+    }
     const source=await prepareReceiptForOCR(f);
-    const result=await Tesseract.recognize(source,'eng',{
+    worker=await window.Tesseract.createWorker('eng');
+    const result=await worker.recognize(source,{
       logger:m=>{
-        if(m.progress) $('#ocrStatus').textContent=`${tr('scanReading')} ${Math.round(m.progress*100)}%`;
+        if(m.progress) $('#ocrStatus').textContent=tr('scanReading')+' '+Math.round(m.progress*100)+'%';
       }
     });
     const data=result.data||{};
     const g=parseOCR(data.text||'',data.confidence||0);
-
-    // Never overwrite fields with doubtful OCR garbage.
     if(g.supplier) $('#scanSupplier').value=g.supplier;
     if(g.amount!=='') $('#scanAmount').value=g.amount;
     if(g.date) $('#scanDate').value=g.date;
     if(g.cat) $('#scanCategory').value=g.cat;
-
     const enough=Boolean(g.supplier && g.amount!=='' && g.confidence>=55);
     if(enough){
       $('#ocrStatus').textContent=uiLang==='af'
-        ? `Strokie gelees (${Math.round(g.confidence)}% seker). Kontroleer asseblief Verskaffer, Datum en Totaal voor jy stoor.`
-        : `Receipt read (${Math.round(g.confidence)}% confidence). Please check Supplier, Date and Total before saving.`;
+        ? 'Strokie gelees ('+Math.round(g.confidence)+'% seker). Kontroleer asseblief Verskaffer, Datum en Totaal voor jy stoor.'
+        : 'Receipt read ('+Math.round(g.confidence)+'% confidence). Please check Supplier, Date and Total before saving.';
     }else{
-      // Low confidence: do not present rubbish as fact.
       if(!g.supplier) $('#scanSupplier').value='';
       if(g.amount==='') $('#scanAmount').value='';
       $('#ocrStatus').textContent=uiLang==='af'
@@ -1015,15 +1014,15 @@ async function runOCR(){
         : 'I could not read this receipt reliably. The photo is selected; please enter Supplier and Total manually and check the date.';
     }
   }catch(e){
-    console.error('OCR failed',e);
+    console.error('Receipt OCR failed',e);
     $('#ocrStatus').textContent=uiLang==='af'
-      ? 'Outomatiese lees het nie gewerk nie. Die foto is steeds gekies; vul Verskaffer, Datum en Totaal handmatig in.'
-      : 'Automatic reading did not work. The photo is still selected; enter Supplier, Date and Total manually.';
+      ? 'Strokie-skandering kon nie begin nie. Vul die besonderhede asseblief handmatig in.'
+      : 'Receipt scanning could not start. Please enter the details manually.';
   }finally{
+    if(worker){try{await worker.terminate()}catch(e){console.warn('OCR worker cleanup failed',e)}}
     btn.disabled=false;
   }
 }
-
 async function saveScan(e){e.preventDefault();let f=$('#scanFile').files[0];if(!f)return;let meta={supplier:$('#scanSupplier').value,date:$('#scanDate').value||dateForMonth(currentMonth),amount:Number($('#scanAmount').value||0),category:$('#scanCategory').value},rid=await saveReceipt(f,meta),t={id:uid(),accountId:current.id,type:'expense',date:meta.date,party:meta.supplier,purpose:uiLang==='af'?'Strokie geskandeer':'Receipt scanned',category:meta.category,classification:'business',amount:meta.amount,status:'paid',method:'Other',receiptId:rid,note:''};await put('transactions',t);scanDialog.close();toast(tr('scanSaved'));if(!$('#monthView').classList.contains('hidden'))await renderMonth();else await renderDashboard()}
 async function saveBank(){let m=await monthMeta(currentMonth);m.bankChecked=$('#bankChecked').checked;await put('months',m);await renderMonth()}
 
