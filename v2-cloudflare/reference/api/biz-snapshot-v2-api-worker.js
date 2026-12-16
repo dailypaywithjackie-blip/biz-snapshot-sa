@@ -125,40 +125,13 @@ const ENTITY = {
 
   Account: {
     table: "bank_accounts",
-    fields: [
-      "id",
-      "business_id",
-      "account_name",
-      "bank_name",
-      "account_type",
-      "opening_balance_cents",
-      "is_active",
-    ],
+    fields: ["id","business_id","name","bank_name","account_type","opening_balance_cents"],
     business: true,
   },
 
   Transaction: {
     table: "transactions",
-    fields: [
-      "id",
-      "business_id",
-      "bank_account_id",
-      "transaction_date",
-      "description",
-      "transaction_type",
-      "category",
-      "amount_cents",
-      "is_business",
-      "transfer_reference",
-      "source",
-      "currency",
-      "party",
-      "fees_cents",
-      "status",
-      "classification",
-      "source_fingerprint",
-      "note",
-    ],
+    fields: ["id","business_id","bank_account_id","import_batch_id","transaction_date","description","type","category","amount_cents","currency","party","fees_cents","status","classification","transfer_pair_id","source_fingerprint","receipt_uri","legacy_split_group","note"],
     business: true,
   },
 
@@ -181,7 +154,7 @@ const ENTITY = {
       "id",
       "business_id",
       "customer_id",
-      "customer_name",
+      "customer_name_snapshot",
       "invoice_number",
       "issue_date",
       "due_date",
@@ -189,9 +162,9 @@ const ENTITY = {
       "subtotal_cents",
       "tax_cents",
       "total_cents",
-      "amount_paid_cents",
+      "imported_amount_paid_cents",
       "status",
-      "is_draft",
+      "base44_status",
       "notes",
       "items_json",
       "vat_rate",
@@ -207,7 +180,7 @@ const ENTITY = {
       "business_id",
       "invoice_id",
       "transaction_id",
-      "payment_date",
+      "paid_date",
       "amount_cents",
       "method",
       "reference",
@@ -292,27 +265,7 @@ const ENTITY = {
 
   TaxYear: {
     table: "tax_years",
-    fields: [
-      "id",
-      "label",
-      "start_date",
-      "end_date",
-      "is_current",
-      "last_updated",
-    ],
-    business: false,
-  },
-
-  TaxBracket: {
-    table: "tax_brackets",
-    fields: [
-      "id",
-      "tax_year_id",
-      "lower_bound_cents",
-      "upper_bound_cents",
-      "base_tax_cents",
-      "marginal_rate",
-    ],
+    fields: ["id","label","start_date","end_date","brackets_json","rebate_primary","rebate_secondary","rebate_tertiary","threshold_under65","threshold_65","threshold_75","source_note","last_updated","is_active"],
     business: false,
   },
 };
@@ -324,37 +277,37 @@ const API_TO_DB = {
   Business: {},
 
   Account: {
-    name: "account_name",
     type: "account_type",
     opening_balance: "opening_balance_cents",
   },
 
   Transaction: {
     account_id: "bank_account_id",
-    direction: "transaction_type",
+    direction: "type",
     date: "transaction_date",
     amount: "amount_cents",
     gross: "amount_cents",
     fees: "fees_cents",
     expense_type: "classification",
     import_key: "source_fingerprint",
-    transfer_pair_id: "transfer_reference",
+    transfer_pair_id: "transfer_pair_id",
   },
 
   Customer: {},
 
   Invoice: {
     number: "invoice_number",
+    customer_name: "customer_name_snapshot",
     subtotal: "subtotal_cents",
     vat_amount: "tax_cents",
     total: "total_cents",
-    amount_paid: "amount_paid_cents",
+    amount_paid: "imported_amount_paid_cents",
     items: "items_json",
     payment_methods: "payment_methods_json",
   },
 
   Payment: {
-    date: "payment_date",
+    date: "paid_date",
     amount: "amount_cents",
   },
 
@@ -380,8 +333,7 @@ const API_TO_DB = {
   },
 
   AppSetting: {},
-  TaxYear: {},
-  TaxBracket: {},
+  TaxYear: { is_current: "is_active" },
 };
 
 const MONEY_FIELDS = {
@@ -514,25 +466,23 @@ function mapRow(entity, row) {
   const out = { ...row };
 
   if (entity === "Account") {
-    out.name = row.account_name;
+    out.name = row.name;
     out.type = row.account_type || "bank";
     out.opening_balance = fromCents(row.opening_balance_cents);
   }
 
   if (entity === "Transaction") {
-    out.direction = toApiDirection(row.transaction_type);
+    out.direction = toApiDirection(row.type);
     out.date = row.transaction_date;
     out.amount = fromCents(row.amount_cents);
     out.gross = out.amount;
     out.fees = fromCents(row.fees_cents);
     out.account_id = row.bank_account_id;
 
-    out.expense_type =
-      row.classification ||
-      (Number(row.is_business) === 0 ? "personal" : "business");
+    out.expense_type = row.classification || "business";
 
     out.import_key = row.source_fingerprint;
-    out.transfer_pair_id = row.transfer_reference;
+    out.transfer_pair_id = row.transfer_pair_id;
   }
 
   if (entity === "Invoice" || entity === "SupplierBill") {
@@ -547,16 +497,11 @@ function mapRow(entity, row) {
     out.payment_methods = safeJson(row.payment_methods_json, ["eft"]);
 
     if (entity === "Invoice") {
-      out.amount_paid = fromCents(row.amount_paid_cents);
-
-      out.status =
-        Number(row.is_draft) === 1
-          ? "draft"
-          : row.status === "unpaid"
-            ? "sent"
-            : row.status === "part_paid"
-              ? "partially_paid"
-              : row.status;
+      out.amount_paid = fromCents(row.imported_amount_paid_cents);
+      const storedInvoiceStatus = row.base44_status || row.status;
+      out.status = storedInvoiceStatus === "partially_paid"
+        ? "partially_paid"
+        : storedInvoiceStatus;
     } else if (row.status === "part_paid") {
       out.status = "partially_paid";
     }
@@ -567,7 +512,7 @@ function mapRow(entity, row) {
     entity === "SupplierBillPayment" ||
     entity === "ReservePayment"
   ) {
-    out.date = row.payment_date || row.paid_date;
+    out.date = row.paid_date || row.payment_date;
     out.amount = fromCents(row.amount_cents);
   }
   if (entity === "ReservePayment") out.entry_type = row.entry_type || "payment";
@@ -635,15 +580,12 @@ function buildWhere(entity, filters, ownerId) {
         }
 
         if (entity === "Invoice" && key === "status") {
-          if (value === "draft") {
-            clauses.push("is_draft = 1");
+          if (value === "partially_paid") normalized = "part_paid";
+          if (value === "draft" || value === "sent") {
+            clauses.push("base44_status = ?");
+            values.push(value);
             continue;
           }
-
-          clauses.push("is_draft = 0");
-
-          if (value === "sent") normalized = "unpaid";
-          if (value === "partially_paid") normalized = "part_paid";
         }
 
         clauses.push(`${column} ${sqlOperator} ?`);
@@ -755,14 +697,6 @@ async function validateRelations(env, ownerId, entity, data) {
     ]);
   }
 
-  if (entity === "TaxBracket") {
-    checks.push([
-      "tax_years",
-      data.tax_year_id,
-      null,
-    ]);
-  }
-
   for (const [table, id, relationBusinessId] of checks) {
     if (
       !(await ownsRelatedRecord(
@@ -780,11 +714,11 @@ async function validateRelations(env, ownerId, entity, data) {
 
 const SORT_COLUMNS = {
   Business: ["name", "created_at", "updated_at"],
-  Account: ["account_name", "created_at", "updated_at"],
+  Account: ["name", "created_at", "updated_at"],
   Transaction: ["transaction_date", "created_at", "updated_at"],
   Customer: ["name", "created_at", "updated_at"],
   Invoice: ["issue_date", "due_date", "invoice_number", "created_at", "updated_at"],
-  Payment: ["payment_date", "created_at"],
+  Payment: ["paid_date", "created_at"],
   Supplier: ["name", "created_at", "updated_at"],
   SupplierBill: ["issue_date", "due_date", "bill_number", "created_at", "updated_at"],
   SupplierBillPayment: ["paid_date", "created_at"],
@@ -881,20 +815,16 @@ async function createEntity(env, session, entity, input) {
   if (entity === "Account") {
     data.account_type ??= "bank";
     data.opening_balance_cents ??= 0;
-    data.account_name ??= "Hoofrekening";
-    data.is_active ??= 1;
+    data.name ??= "Hoofrekening";
   }
 
   if (entity === "Transaction") {
-    data.transaction_type ??= "expense";
+    data.type ??= "expense";
     data.amount_cents ??= 0;
     data.currency ??= "ZAR";
-    data.is_business ??=
-      data.classification === "personal" ? 0 : 1;
     data.classification ??= "business";
     data.fees_cents ??= 0;
     data.status ??= "paid";
-    data.source ??= "manual";
   }
 
   if (entity === "Invoice" || entity === "SupplierBill") {
@@ -906,8 +836,8 @@ async function createEntity(env, session, entity, input) {
   }
 
   if (entity === "Invoice") {
-    data.is_draft ??= 0;
     data.status ??= "unpaid";
+    data.base44_status ??= data.status;
   }
 
   await validateRelations(
