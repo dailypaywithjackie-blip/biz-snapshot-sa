@@ -9,7 +9,8 @@ export async function readReceiptImage(file, onProgress = () => {}) {
   if (!tesseractPromise) {
     tesseractPromise = import(/* @vite-ignore */ "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
   }
-  const Tesseract = await tesseractPromise;
+  const TesseractModule = await tesseractPromise;
+  const Tesseract = TesseractModule.default || TesseractModule;
   let worker;
   try {
     worker = await Tesseract.createWorker("eng", 1, {
