@@ -6,7 +6,8 @@ import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { encodeSplitNote, decodeSplitNote } from "@/lib/splitTransactions";
-import { uploadReceipt } from "@/lib/api";
+import { uploadReceipt, saveReceiptDetails } from "@/lib/api";
+import { readReceiptImage, suggestReceiptFields } from "@/lib/receiptOcr";
 import "@/styles/feature-additions.css";
 
 const INCOME = ["Sales", "Services", "Digital Products", "Other"];
@@ -22,6 +23,11 @@ export function TransactionsPage() {
   const [splitOn, setSplitOn] = useState(false);
   const [splits, setSplits] = useState([]);
   const [receiptFile,setReceiptFile]=useState(null);
+  const [receiptOcrText,setReceiptOcrText]=useState("");
+  const [receiptFields,setReceiptFields]=useState({supplier:"",date:"",subtotal:"",vat:"",total:"",items:[]});
+  const [receiptAllocations,setReceiptAllocations]=useState([{category:"Other",amount:""}]);
+  const [ocrProgress,setOcrProgress]=useState(null);
+  const [ocrError,setOcrError]=useState("");
   const [editingTransaction,setEditingTransaction]=useState(null);
   const classes = [
     ["business", t("transactions.business")], ["personal", t("transactions.personal")],
@@ -49,7 +55,18 @@ export function TransactionsPage() {
         ? base44.entities.Transaction.update(editingTransaction.id, payload)
         : base44.entities.Transaction.create(payload);
     },
-    onSuccess: async (transaction) => { if(receiptFile){try{await uploadReceipt({businessId:id,transactionId:transaction.id,file:receiptFile});}catch(error){window.alert((language==="en"?"Transaction saved, but receipt upload failed: ":"Transaksie gestoor, maar strokie kon nie oplaai nie: ")+error.message);}} await qc.invalidateQueries(); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); setEditingTransaction(null); },
+    onSuccess: async (transaction) => {
+      if(receiptFile){
+        try{
+          const uploaded=await uploadReceipt({businessId:id,transactionId:transaction.id,file:receiptFile});
+          if(Number(receiptFields.total)>0){
+            const allocations=receiptAllocations.map(x=>({category:x.category,amount_cents:Math.round(Number(x.amount)*100)}));
+            await saveReceiptDetails(uploaded.id,{supplier:receiptFields.supplier,receipt_date:receiptFields.date,items:receiptFields.items,subtotal_cents:Math.round(Number(receiptFields.subtotal||0)*100),vat_cents:Math.round(Number(receiptFields.vat||0)*100),total_cents:Math.round(Number(receiptFields.total)*100),allocations,ocr_text:receiptOcrText});
+          }
+        }catch(error){window.alert((language==="en"?"Transaction saved, but receipt upload/review save failed: ":"Transaksie gestoor, maar strokie/opgespoorde besonderhede kon nie stoor nie: ")+error.message);}
+      }
+      await qc.invalidateQueries(); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); setReceiptOcrText(""); setReceiptFields({supplier:"",date:"",subtotal:"",vat:"",total:"",items:[]}); setReceiptAllocations([{category:"Other",amount:""}]); setOcrProgress(null); setOcrError(""); setEditingTransaction(null);
+    },
   });
 
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -62,7 +79,7 @@ export function TransactionsPage() {
     setSplits(hasSplits ? decoded.splits : []);
     setReceiptFile(null);
   };
-  const cancelEdit = () => { setEditingTransaction(null); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); };
+  const cancelEdit = () => { setEditingTransaction(null); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); setReceiptOcrText(""); setReceiptFields({supplier:"",date:"",subtotal:"",vat:"",total:"",items:[]}); setReceiptAllocations([{category:"Other",amount:""}]); setOcrProgress(null); setOcrError(""); };
   const direction = (value) => { setForm((current) => ({ ...current, direction: value, category: value === "in" ? "Services" : "Stock & Materials", expense_type: "business", fees: value === "in" ? current.fees : "0" })); setSplitOn(false); setSplits([]); };
   const toggleSplit = () => { if (!splitOn) setSplits([{ category: form.category, classification: form.expense_type, amount: form.amount }, { category: "", classification: "business", amount: "" }]); else setSplits([]); setSplitOn((value) => !value); };
   const updatePart = (index, key, value) => setSplits((items) => items.map((item, i) => i === index ? { ...item, [key]: value } : item));
@@ -95,7 +112,29 @@ export function TransactionsPage() {
           {form.direction === "in" ? <label>{t("transactions.fees")}<input type="number" min="0" step="0.01" value={form.fees} onChange={(event) => update("fees", event.target.value)} /></label> :
             !splitOn ? <label>{t("transactions.expenseFor")}<select value={form.expense_type} onChange={(event) => update("expense_type", event.target.value)}>{classes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label> : null}
           <label className="form-field-wide">{t("transactions.note")}<input value={form.note} onChange={(event) => update("note", event.target.value)} /></label>
-          <label className="form-field-wide">{language==="en"?"Attach receipt (JPG, PNG, WEBP or PDF; max 10 MB)":"Heg strokie aan (JPG, PNG, WEBP of PDF; maks. 10 MB)"}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event=>setReceiptFile(event.target.files?.[0]||null)} /></label>
+          <label className="form-field-wide">{language==="en"?"Attach receipt (JPG, PNG, WEBP or PDF; max 10 MB)":"Heg strokie aan (JPG, PNG, WEBP of PDF; maks. 10 MB)"}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event=>{const file=event.target.files?.[0]||null;setReceiptFile(file);setReceiptOcrText("");setReceiptFields({supplier:"",date:"",subtotal:"",vat:"",total:"",items:[]});setReceiptAllocations([{category:form.category||"Other",amount:""}]);setOcrError("");}} /></label>
+          {receiptFile && <div className="form-field-wide panel">
+            <strong>{language==="en"?"Receipt review":"Strokie-nagaan"}</strong>
+            <p className="micro-note">{language==="en"?"OCR runs in this browser. The image is not sent to an OCR service. First use downloads the free OCR engine and language data.":"OCR loop in hierdie blaaier. Die strokiebeeld word nie na 'n OCR-diens gestuur nie. Die gratis OCR-program en taaldata word die eerste keer afgelaai."}</p>
+            <button type="button" className="secondary-button" disabled={ocrProgress!==null} onClick={async()=>{try{setOcrError("");setOcrProgress(0);const text=await readReceiptImage(receiptFile,setOcrProgress);setReceiptOcrText(text);const found=suggestReceiptFields(text);setReceiptFields({supplier:found.supplier,date:found.date,subtotal:String(found.subtotal||""),vat:String(found.vat||""),total:String(found.total||""),items:found.items||[]});setReceiptAllocations([{category:form.category||"Other",amount:String(found.total||"")}]);setOcrProgress(null);}catch(error){setOcrProgress(null);setOcrError(error.message);}}}>{ocrProgress!==null?(language==="en"?"Reading "+ocrProgress+"%":"Lees "+ocrProgress+"%"):(language==="en"?"Read receipt with OCR":"Lees strokie met OCR")}</button>
+            {ocrError && <p className="error-note">{ocrError}</p>}
+            <div className="form-grid">
+              <label>{language==="en"?"Supplier":"Verskaffer"}<input value={receiptFields.supplier} onChange={e=>setReceiptFields(x=>({...x,supplier:e.target.value}))}/></label>
+              <label>{language==="en"?"Receipt date":"Strokiedatum"}<input type="date" value={receiptFields.date} onChange={e=>setReceiptFields(x=>({...x,date:e.target.value}))}/></label>
+              <label>{language==="en"?"Subtotal (R)":"Subtotaal (R)"}<input type="number" min="0" step="0.01" value={receiptFields.subtotal} onChange={e=>setReceiptFields(x=>({...x,subtotal:e.target.value}))}/></label>
+              <label>{language==="en"?"VAT (R)":"BTW (R)"}<input type="number" min="0" step="0.01" value={receiptFields.vat} onChange={e=>setReceiptFields(x=>({...x,vat:e.target.value}))}/></label>
+              <label>{language==="en"?"Receipt total (R)":"Strokietotaal (R)"}<input type="number" min="0.01" step="0.01" value={receiptFields.total} onChange={e=>{const value=e.target.value;setReceiptFields(x=>({...x,total:value}));if(receiptAllocations.length===1)setReceiptAllocations([{...receiptAllocations[0],amount:value}]);}}/></label>
+            </div>
+            <strong>{language==="en"?"Allocate receipt total":"Verdeel strokietotaal"}</strong>
+            {receiptAllocations.map((allocation,index)=><div className="split-line" key={index}>
+              <label>{language==="en"?"Expense category":"Uitgawe-kategorie"}<input value={allocation.category} onChange={e=>setReceiptAllocations(xs=>xs.map((x,i)=>i===index?{...x,category:e.target.value}:x))}/></label>
+              <label>{language==="en"?"Amount (R)":"Bedrag (R)"}<input type="number" min="0.01" step="0.01" value={allocation.amount} onChange={e=>setReceiptAllocations(xs=>xs.map((x,i)=>i===index?{...x,amount:e.target.value}:x))}/></label>
+              {receiptAllocations.length>1&&<button type="button" className="icon-button" onClick={()=>setReceiptAllocations(xs=>xs.filter((_,i)=>i!==index))}><Trash2 size={15}/></button>}
+            </div>)}
+            <button type="button" className="secondary-button compact" onClick={()=>setReceiptAllocations(xs=>[...xs,{category:"",amount:""}])}><Plus size={14}/> {language==="en"?"Add category":"Voeg kategorie by"}</button>
+            <p className={Math.round(receiptAllocations.reduce((s,x)=>s+(Number(x.amount)||0),0)*100)===Math.round((Number(receiptFields.total)||0)*100)?"positive":"negative"}>{language==="en"?"Allocated":"Verdeel"}: {formatCurrency(receiptAllocations.reduce((s,x)=>s+(Number(x.amount)||0),0))} / {formatCurrency(Number(receiptFields.total)||0)}</p>
+            {receiptOcrText && <details><summary>{language==="en"?"Show OCR text for checking":"Wys OCR-teks om na te gaan"}</summary><pre style={{whiteSpace:"pre-wrap"}}>{receiptOcrText}</pre></details>}
+          </div>}
 
           <div className="form-field-wide split-toggle-row">
             <div><strong>{t("transactions.splitPrompt")}</strong><small>{t("transactions.splitHint")}</small></div>
