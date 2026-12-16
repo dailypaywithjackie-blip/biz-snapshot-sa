@@ -1077,6 +1077,35 @@ async function handleReceiptRoutes(request,env,session,url,headers){
   }
   return json({ok:true,data},200,headers);
  }
+ if(parts.length===4 && parts[3]==="details" && (request.method==="GET" || request.method==="PUT")){
+  const receiptId=decodeURIComponent(parts[2]);
+  const receipt=await env.DB.prepare("SELECT id,business_id FROM receipt_files WHERE id=? AND owner_id=? LIMIT 1").bind(receiptId,session.user_id).first();
+  if(!receipt) return json({ok:false,error:"Receipt not found."},404,headers);
+  if(request.method==="GET"){
+   const row=await env.DB.prepare("SELECT supplier,receipt_date,items_json,subtotal_cents,vat_cents,total_cents,allocations_json,ocr_text,reviewed_at,updated_at FROM receipt_details WHERE receipt_id=? AND owner_id=?").bind(receiptId,session.user_id).first();
+   if(!row) return json({ok:true,data:null},200,headers);
+   let items=[],allocations=[];
+   try{items=JSON.parse(row.items_json||"[]");}catch{}
+   try{allocations=JSON.parse(row.allocations_json||"[]");}catch{}
+   return json({ok:true,data:{...row,items,allocations}},200,headers);
+  }
+  const body=await request.json();
+  const supplier=String(body.supplier||"").slice(0,200), receiptDate=String(body.receipt_date||"").slice(0,10);
+  const items=Array.isArray(body.items)?body.items.slice(0,100):[];
+  const allocations=Array.isArray(body.allocations)?body.allocations.slice(0,30):[];
+  const subtotal=Math.max(0,Math.round(Number(body.subtotal_cents)||0));
+  const vat=Math.max(0,Math.round(Number(body.vat_cents)||0));
+  const total=Math.max(0,Math.round(Number(body.total_cents)||0));
+  if(!total) return json({ok:false,error:"Receipt total must be greater than zero."},400,headers);
+  if(!allocations.length || allocations.some(x=>!String(x.category||"").trim() || !(Number(x.amount_cents)>0)) || allocations.reduce((sum,x)=>sum+Math.round(Number(x.amount_cents)||0),0)!==total){
+   return json({ok:false,error:"Receipt allocations must add up exactly to the receipt total."},400,headers);
+  }
+  await env.DB.prepare(`INSERT INTO receipt_details (receipt_id,owner_id,business_id,supplier,receipt_date,items_json,subtotal_cents,vat_cents,total_cents,allocations_json,ocr_text,reviewed_at,updated_at)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+   ON CONFLICT(receipt_id) DO UPDATE SET supplier=excluded.supplier,receipt_date=excluded.receipt_date,items_json=excluded.items_json,subtotal_cents=excluded.subtotal_cents,vat_cents=excluded.vat_cents,total_cents=excluded.total_cents,allocations_json=excluded.allocations_json,ocr_text=excluded.ocr_text,reviewed_at=excluded.reviewed_at,updated_at=CURRENT_TIMESTAMP`)
+   .bind(receiptId,session.user_id,receipt.business_id,supplier,receiptDate,JSON.stringify(items),subtotal,vat,total,JSON.stringify(allocations),String(body.ocr_text||"").slice(0,20000),new Date().toISOString()).run();
+  return json({ok:true,data:{receipt_id:receiptId,reviewed:true}},200,headers);
+ }
  if(request.method==="GET" && parts.length===4 && parts[3]==="download"){
   const row=await env.DB.prepare("SELECT * FROM receipt_files WHERE id=? AND owner_id=? LIMIT 1").bind(decodeURIComponent(parts[2]),session.user_id).first();
   if(!row) return json({ok:false,error:"Receipt not found."},404,headers);
