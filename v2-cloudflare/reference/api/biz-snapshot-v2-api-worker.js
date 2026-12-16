@@ -216,9 +216,6 @@ const ENTITY = {
       "total_cents",
       "status",
       "notes",
-      "items_json",
-      "vat_rate",
-      "payment_methods_json",
     ],
     business: true,
   },
@@ -427,15 +424,9 @@ function mapInput(entity, input = {}) {
     }
 
     if (entity === "Invoice" && key === "status") {
-      if (raw === "draft") {
-        out.is_draft = 1;
-        value = "unpaid";
-      } else {
-        out.is_draft = 0;
-
-        if (raw === "sent") value = "unpaid";
-        if (raw === "partially_paid") value = "part_paid";
-      }
+      out.base44_status = String(raw || "unpaid");
+      if (raw === "draft" || raw === "sent") value = "unpaid";
+      if (raw === "partially_paid") value = "part_paid";
     }
 
     if (
@@ -516,6 +507,7 @@ function mapRow(entity, row) {
     out.amount = fromCents(row.amount_cents);
   }
   if (entity === "ReservePayment") out.entry_type = row.entry_type || "payment";
+  if (entity === "TaxYear") out.is_current = Number(row.is_active) === 1;
 
   return out;
 }
@@ -838,6 +830,11 @@ async function createEntity(env, session, entity, input) {
   if (entity === "Invoice") {
     data.status ??= "unpaid";
     data.base44_status ??= data.status;
+  }
+
+  if (entity === "TaxYear") {
+    data.is_active ??= 0;
+    data.brackets_json ??= "[]";
   }
 
   await validateRelations(
