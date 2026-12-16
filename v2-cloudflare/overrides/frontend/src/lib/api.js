@@ -89,3 +89,12 @@ export async function downloadReceipt(receiptId){
  if(!response.ok) throw new Error("Receipt download failed.");
  return response.blob();
 }
+
+export async function getReceiptDetails(receiptId){
+ const result=await dataRequest(`/api/receipts/${encodeURIComponent(receiptId)}/details`);
+ return result.data;
+}
+export async function saveReceiptDetails(receiptId,details){
+ const result=await dataRequest(`/api/receipts/${encodeURIComponent(receiptId)}/details`,{method:"PUT",body:details});
+ return result.data;
+}
