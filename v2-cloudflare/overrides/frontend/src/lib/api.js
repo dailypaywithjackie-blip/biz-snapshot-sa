@@ -1,5 +1,5 @@
-export const AUTH_API_BASE = "https://biz-snapshot-v2-auth.dailypaywithjackie.workers.dev";
-export const DATA_API_BASE = "https://biz-snapshot-v2-api.dailypaywithjackie.workers.dev";
+export const AUTH_API_BASE = "https://biz-snapshot-migration-test-auth.dailypaywithjackie.workers.dev";
+export const DATA_API_BASE = "https://biz-snapshot-v2-feature-api.dailypaywithjackie.workers.dev";
 
 const TOKEN_KEY = "bizSnapshotV2.sessionToken";
 const DEVICE_KEY = "bizSnapshotV2.deviceId";
