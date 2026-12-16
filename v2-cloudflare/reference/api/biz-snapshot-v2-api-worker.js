@@ -40,7 +40,7 @@ function corsHeaders(request, env = {}) {
 
   const isPagesPreview =
     typeof origin === "string" &&
-    /^https:\/\/[a-z0-9-]+\\.biz-snapshot-sa-v2\\.pages\\.dev$/i.test(origin);
+    /^https:\/\/[a-z0-9-]+\.biz-snapshot-sa-v2\.pages\.dev$/i.test(origin);
 
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
