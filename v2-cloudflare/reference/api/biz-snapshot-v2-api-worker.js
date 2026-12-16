@@ -409,7 +409,6 @@ function mapInput(entity, input = {}) {
 
     if (entity === "Transaction" && key === "expense_type") {
       value = String(raw || "business");
-      out.is_business = value === "personal" ? 0 : 1;
     }
 
     if (entity === "Transaction" && key === "transfer_pair_id") {
