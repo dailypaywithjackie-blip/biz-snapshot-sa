@@ -435,6 +435,7 @@ function mapInput(entity, input = {}) {
         out.is_draft = 1;
         value = "unpaid";
       } else {
+        out.is_draft = 0;
         if (raw === "partially_paid") value = "part_paid";
         if (raw === "sent") value = "unpaid";
       }
@@ -584,9 +585,12 @@ function buildWhere(entity, filters, ownerId) {
 
         if (entity === "Invoice" && key === "status") {
           if (value === "partially_paid") normalized = "part_paid";
-          if (value === "draft" || value === "sent") {
-            clauses.push("is_draft = ?");
-            values.push(value === "draft" ? 1 : 0);
+          if (value === "draft") {
+            clauses.push("is_draft = 1");
+            continue;
+          }
+          if (value === "sent") {
+            clauses.push("is_draft = 0 AND status = 'unpaid'");
             continue;
           }
         }
