@@ -583,7 +583,7 @@ function buildWhere(entity, filters, ownerId) {
           if (value === "partially_paid") normalized = "part_paid";
           if (value === "draft" || value === "sent") {
             clauses.push("is_draft = ?");
-            values.push(1);
+            values.push(value === "draft" ? 1 : 0);
             continue;
           }
         }
