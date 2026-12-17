@@ -33,6 +33,8 @@ export function TransactionsPage() {
   const [receiptSaveBusy,setReceiptSaveBusy]=useState(false);
   const [receiptListError,setReceiptListError]=useState("");
   const receiptListQ=useQuery({queryKey:["transaction-receipts",id],enabled:Boolean(id),queryFn:()=>listReceipts({businessId:id})});
+  const vatSettingQ=useQuery({queryKey:["business-vat-setting",id],enabled:Boolean(id),queryFn:async()=>{const rows=await base44.entities.AppSetting.filter({business_id:id,setting_key:"vat_registered"});return rows[0]?.setting_value==="true";}});
+  const vatRegistered=vatSettingQ.data===true;
   const classes = [
     ["business", t("transactions.business")], ["personal", t("transactions.personal")],
     ["sars", t("transactions.sars")], ["giving", t("transactions.giving")], ["uncertain", t("transactions.uncertain")],
@@ -71,7 +73,7 @@ export function TransactionsPage() {
           const uploaded=await uploadReceipt({businessId:id,transactionId:transaction.id,file:receiptFile});
           if(Number(receiptFields.total)>0){
             const allocations=receiptAllocations.map(x=>({category:x.category,amount_cents:Math.round(Number(x.amount)*100)}));
-            await saveReceiptDetails(uploaded.id,{supplier:receiptFields.supplier,receipt_date:receiptFields.date,items:receiptFields.items,subtotal_cents:Math.round(Number(receiptFields.subtotal||0)*100),vat_cents:Math.round(Number(receiptFields.vat||0)*100),total_cents:Math.round(Number(receiptFields.total)*100),allocations,ocr_text:receiptOcrText});
+            await saveReceiptDetails(uploaded.id,{supplier:receiptFields.supplier,receipt_date:receiptFields.date,items:receiptFields.items,subtotal_cents:Math.round(Number(receiptFields.subtotal||0)*100),vat_cents:vatRegistered?Math.round(Number(receiptFields.vat||0)*100):0,total_cents:Math.round(Number(receiptFields.total)*100),allocations,ocr_text:receiptOcrText});
           }
         }catch(error){window.alert((language==="en"?"Transaction saved, but receipt upload/review save failed: ":"Transaksie gestoor, maar strokie/opgespoorde besonderhede kon nie stoor nie: ")+error.message);}
       }
@@ -101,7 +103,7 @@ export function TransactionsPage() {
     }
     setReceiptSaveBusy(true);setReceiptListError("");
     try {
-      await saveReceiptDetails(editingReceipt.id,{supplier:receiptFields.supplier,receipt_date:receiptFields.date,items:receiptFields.items,subtotal_cents:Math.round(Number(receiptFields.subtotal||0)*100),vat_cents:Math.round(Number(receiptFields.vat||0)*100),total_cents:totalCents,allocations,ocr_text:receiptOcrText});
+      await saveReceiptDetails(editingReceipt.id,{supplier:receiptFields.supplier,receipt_date:receiptFields.date,items:receiptFields.items,subtotal_cents:Math.round(Number(receiptFields.subtotal||0)*100),vat_cents:vatRegistered?Math.round(Number(receiptFields.vat||0)*100):0,total_cents:totalCents,allocations,ocr_text:receiptOcrText});
       await qc.invalidateQueries({queryKey:["transaction-receipts",id]});setEditingReceipt(null);setReceiptFields({supplier:"",date:"",subtotal:"",vat:"",total:"",items:[]});setReceiptAllocations([{category:"Other",amount:""}]);setReceiptOcrText("");
     } catch(error) { setReceiptListError(error.message); } finally { setReceiptSaveBusy(false); }
   };
@@ -151,13 +153,13 @@ export function TransactionsPage() {
           {(receiptFile || editingReceipt) && <div id="receipt-review-panel" className="form-field-wide panel">
             <strong>{editingReceipt ? (language==="en"?"Edit saved receipt details":"Wysig gestoorde strokiebesonderhede") : (language==="en"?"Receipt review":"Strokie-nagaan")}</strong>
             <p className="micro-note">{language==="en"?"OCR runs in this browser. The image is not sent to an OCR service. First use downloads the free OCR engine and language data.":"OCR loop in hierdie blaaier. Die strokiebeeld word nie na 'n OCR-diens gestuur nie. Die gratis OCR-program en taaldata word die eerste keer afgelaai."}</p>
-            {!editingReceipt && <button type="button" className="secondary-button" disabled={ocrProgress!==null} onClick={async()=>{try{setOcrError("");setOcrProgress(0);const text=await readReceiptImage(receiptFile,setOcrProgress);setReceiptOcrText(text);const found=suggestReceiptFields(text);setReceiptFields({supplier:found.supplier,date:found.date,subtotal:String(found.subtotal||""),vat:String(found.vat||""),total:String(found.total||""),items:found.items||[]});setReceiptAllocations([{category:form.category||"Other",amount:String(found.total||"")}]);setOcrProgress(null);}catch(error){setOcrProgress(null);setOcrError(error.message);}}}>{ocrProgress!==null?(language==="en"?"Reading "+ocrProgress+"%":"Lees "+ocrProgress+"%"):(language==="en"?"Read receipt with OCR":"Lees strokie met OCR")}</button>}
+            {!editingReceipt && <button type="button" className="secondary-button" disabled={ocrProgress!==null} onClick={async()=>{try{setOcrError("");setOcrProgress(0);const text=await readReceiptImage(receiptFile,setOcrProgress);setReceiptOcrText(text);const found=suggestReceiptFields(text);setReceiptFields({supplier:found.supplier,date:found.date,subtotal:String(found.subtotal||""),vat:vatRegistered?String(found.vat||""):"",total:String(found.total||""),items:found.items||[]});setReceiptAllocations([{category:form.category||"Other",amount:String(found.total||"")}]);setOcrProgress(null);}catch(error){setOcrProgress(null);setOcrError(error.message);}}}>{ocrProgress!==null?(language==="en"?"Reading "+ocrProgress+"%":"Lees "+ocrProgress+"%"):(language==="en"?"Read receipt with OCR":"Lees strokie met OCR")}</button>}
             {ocrError && <p className="error-note">{ocrError}</p>}
             <div className="form-grid">
               <label>{language==="en"?"Supplier":"Verskaffer"}<input value={receiptFields.supplier} onChange={e=>setReceiptFields(x=>({...x,supplier:e.target.value}))}/></label>
               <label>{language==="en"?"Receipt date":"Strokiedatum"}<input type="date" value={receiptFields.date} onChange={e=>setReceiptFields(x=>({...x,date:e.target.value}))}/></label>
               <label>{language==="en"?"Subtotal (R)":"Subtotaal (R)"}<input type="number" min="0" step="0.01" value={receiptFields.subtotal} onChange={e=>setReceiptFields(x=>({...x,subtotal:e.target.value}))}/></label>
-              <label>{language==="en"?"VAT (R)":"BTW (R)"}<input type="number" min="0" step="0.01" value={receiptFields.vat} onChange={e=>setReceiptFields(x=>({...x,vat:e.target.value}))}/></label>
+              {vatRegistered?<label>{language==="en"?"VAT (R)":"BTW (R)"}<input type="number" min="0" step="0.01" value={receiptFields.vat} onChange={e=>setReceiptFields(x=>({...x,vat:e.target.value}))}/></label>:<p className="micro-note form-field-wide">{language==="en"?"This business is not VAT-registered. VAT cannot be claimed.":"Hierdie besigheid is nie BTW-geregistreer nie. BTW kan nie geëis word nie."}</p>}
               <label>{language==="en"?"Receipt total (R)":"Strokietotaal (R)"}<input type="number" min="0.01" step="0.01" value={receiptFields.total} onChange={e=>{const value=e.target.value;setReceiptFields(x=>({...x,total:value}));if(receiptAllocations.length===1)setReceiptAllocations([{...receiptAllocations[0],amount:value}]);}}/></label>
             </div>
             <strong>{language==="en"?"Allocate receipt total":"Verdeel strokietotaal"}</strong>
