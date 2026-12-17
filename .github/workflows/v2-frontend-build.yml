@@ -8,6 +8,7 @@ on:
       - reports-zip-addition-dec-2026
       - v2-dec-2026-money-management-improvements
       - safe-live-schema-alignment-2026-12-17
+      - receipt-scan-auto-expense-2026-12-17
     paths:
       - "v2-cloudflare/frontend-source.b64.part*"
       - "v2-cloudflare/brand-assets/**"
