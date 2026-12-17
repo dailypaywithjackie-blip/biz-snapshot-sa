@@ -28,21 +28,23 @@ function loadTesseract() {
 
 export async function readReceiptImage(file, onProgress = () => {}) {
   if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) {
-    throw new Error("OCR currently supports JPG, PNG and WEBP images. For PDF receipts, enter the details manually.");
+    throw new Error("OCR ondersteun tans JPG-, PNG- en WEBP-beelde. Tik PDF-strokies se besonderhede handmatig in.");
   }
   const Tesseract = await loadTesseract();
-  let worker;
-  try {
-    worker = await Tesseract.createWorker("eng", 1, {
-      logger: (message) => {
-        if (message.status === "recognizing text") onProgress(Math.round((message.progress || 0) * 100));
-      },
-    });
-    const result = await worker.recognize(file);
-    return result.data.text || "";
-  } finally {
-    if (worker) await worker.terminate();
+  if (typeof Tesseract.recognize !== "function") {
+    throw new Error("Die OCR-program het nie korrek gelaai nie. Herlaai die bladsy en probeer weer.");
   }
+
+  // Use the supported one-shot API. It manages its worker internally and avoids
+  // relying on a possibly incompatible worker object from an older cached CDN build.
+  const result = await Tesseract.recognize(file, "eng", {
+    logger: (message) => {
+      if (message.status === "recognizing text") {
+        onProgress(Math.round((message.progress || 0) * 100));
+      }
+    },
+  });
+  return result?.data?.text || "";
 }
 
 export function suggestReceiptFields(text) {
