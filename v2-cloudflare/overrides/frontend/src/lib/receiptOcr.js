@@ -63,8 +63,11 @@ function parseReceiptDate(text, lines) {
     if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return "";
     return String(year) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
   };
-  const labelled = lines.filter((line) => /\b(date|datum|invoice date|receipt date|transaction date)\b/i.test(line));
-  const candidates = [...labelled, ...lines.filter((line) => !labelled.includes(line))];
+  // Ignore identifiers and contact/tax lines: numbers in these fields are not receipt dates.
+  const safeLines = lines.filter((line) => !/\b(NTV|VAT\s*(No|Number)?|tax\s*(No|number)|card\s*number|tel\s*no|phone|reference|ref\.?|invoice\s*(No|number))\b/i.test(line));
+  const labelled = safeLines.filter((line) => /\b(date|datum|invoice date|receipt date|transaction date)\b/i.test(line));
+  // Prefer explicitly labelled dates; only inspect other lines for complete date formats.
+  const candidates = [...labelled, ...safeLines.filter((line) => !labelled.includes(line))];
   for (const line of candidates) {
     let match = line.match(/\b(20\d{2}|\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
     if (match) {
