@@ -16,22 +16,47 @@ export function SettingsPage() {
   const { language, setLanguage, t } = useLanguage();
   const qc = useQueryClient();
   const [form, setForm] = useState(null);
+  const vatSettingQuery = useQuery({
+    queryKey: ["business-vat-setting", activeBusiness?.id],
+    enabled: Boolean(activeBusiness?.id),
+    queryFn: async () => {
+      const rows = await base44.entities.AppSetting.filter({
+        business_id: activeBusiness.id,
+        setting_key: "vat_registered",
+      });
+      return rows[0] || null;
+    },
+  });
   const values = form || {
     name: activeBusiness?.name || "",
     currency: activeBusiness?.currency || "ZAR",
     sars_reserve_rate: Number(activeBusiness?.sars_reserve_rate ?? 0.25) * 100,
     giving_rate: Number(activeBusiness?.giving_rate ?? 0.1) * 100,
     giving_basis: activeBusiness?.giving_basis || "profit",
+    vat_registered: vatSettingQuery.data?.setting_value === "true",
     language,
   };
 
   const save = useMutation({
-    mutationFn: () => base44.entities.Business.update(activeBusiness.id, {
+    mutationFn: async () => {
+      await base44.entities.Business.update(activeBusiness.id, {
       name: values.name, currency: values.currency,
       sars_reserve_rate: Number(values.sars_reserve_rate) / 100,
       giving_rate: Number(values.giving_rate) / 100,
       giving_basis: values.giving_basis, language: values.language,
-    }),
+      });
+      const vatValue = values.vat_registered ? "true" : "false";
+      const existingVatSetting = vatSettingQuery.data;
+      if (existingVatSetting?.id) {
+        await base44.entities.AppSetting.update(existingVatSetting.id, { setting_value: vatValue });
+      } else {
+        await base44.entities.AppSetting.create({
+          business_id: activeBusiness.id,
+          setting_key: "vat_registered",
+          setting_value: vatValue,
+        });
+      }
+    },
     onSuccess: async () => {
       setLanguage(values.language);
       await refresh();
@@ -81,6 +106,12 @@ export function SettingsPage() {
           </select></label>
           <label>{t("settings.sarsRate")}<input type="number" min="0" max="100" step="0.1" value={values.sars_reserve_rate} onChange={(event) => set("sars_reserve_rate", event.target.value)} /></label>
           <label>{t("settings.givingRate")}<input type="number" min="0" max="100" step="0.1" value={values.giving_rate} onChange={(event) => set("giving_rate", event.target.value)} /></label>
+          <label>{language === "en" ? "Is this business VAT registered?" : "Is hierdie besigheid vir BTW geregistreer?"}
+            <select value={values.vat_registered ? "true" : "false"} onChange={(event) => set("vat_registered", event.target.value === "true")}>
+              <option value="false">{language === "en" ? "No — not VAT registered" : "Nee — nie BTW-geregistreer nie"}</option>
+              <option value="true">{language === "en" ? "Yes — VAT registered" : "Ja — BTW-geregistreer"}</option>
+            </select>
+          </label>
           <label>{t("settings.givingBasis")}<select value={values.giving_basis} onChange={(event) => set("giving_basis", event.target.value)}>
             <option value="income">{t("settings.income")}</option><option value="profit">{t("settings.profit")}</option>
           </select></label>

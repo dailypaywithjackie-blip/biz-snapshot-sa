@@ -6,6 +6,8 @@ on:
       - v2-cloudflare
       - v2-feature-additions-2026-12-09
       - reports-zip-addition-dec-2026
+      - v2-dec-2026-money-management-improvements
+      - safe-live-schema-alignment-2026-12-17
     paths:
       - "v2-cloudflare/frontend-source.b64.part*"
       - "v2-cloudflare/brand-assets/**"
@@ -37,3 +39,11 @@ jobs:
         run: node --check v2-cloudflare/reference/api/biz-snapshot-v2-api-worker.js
       - name: Reassemble and build V2 frontend
         run: bash v2-cloudflare/build-frontend.sh
+
+      - name: Package frontend for Cloudflare Pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: biz-snapshot-v2-frontend-dist
+          path: v2-cloudflare/frontend/dist/
+          if-no-files-found: error
+          retention-days: 7

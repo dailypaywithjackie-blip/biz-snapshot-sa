@@ -38,6 +38,10 @@ function corsHeaders(request, env = {}) {
     ...configured,
   ]);
 
+  const isPagesPreview =
+    typeof origin === "string" &&
+    /^https:\/\/[a-z0-9-]+\.biz-snapshot-sa-v2\.pages\.dev$/i.test(origin);
+
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
@@ -45,7 +49,7 @@ function corsHeaders(request, env = {}) {
     "Vary": "Origin",
   };
 
-  if (!origin || allowed.has(origin)) {
+  if (!origin || allowed.has(origin) || isPagesPreview) {
     headers["Access-Control-Allow-Origin"] =
       origin ||
       configured[0] ||
@@ -125,40 +129,13 @@ const ENTITY = {
 
   Account: {
     table: "bank_accounts",
-    fields: [
-      "id",
-      "business_id",
-      "account_name",
-      "bank_name",
-      "account_type",
-      "opening_balance_cents",
-      "is_active",
-    ],
+    fields: ["id","business_id","account_name","bank_name","account_type","opening_balance_cents"],
     business: true,
   },
 
   Transaction: {
     table: "transactions",
-    fields: [
-      "id",
-      "business_id",
-      "bank_account_id",
-      "transaction_date",
-      "description",
-      "transaction_type",
-      "category",
-      "amount_cents",
-      "is_business",
-      "transfer_reference",
-      "source",
-      "currency",
-      "party",
-      "fees_cents",
-      "status",
-      "classification",
-      "source_fingerprint",
-      "note",
-    ],
+    fields: ["id","business_id","bank_account_id","transaction_date","description","transaction_type","category","amount_cents","currency","party","fees_cents","status","classification","transfer_reference","source_fingerprint","note"],
     business: true,
   },
 
@@ -274,6 +251,7 @@ const ENTITY = {
       "payment_date",
       "amount_cents",
       "note",
+      "entry_type",
     ],
     business: true,
   },
@@ -291,27 +269,7 @@ const ENTITY = {
 
   TaxYear: {
     table: "tax_years",
-    fields: [
-      "id",
-      "label",
-      "start_date",
-      "end_date",
-      "is_current",
-      "last_updated",
-    ],
-    business: false,
-  },
-
-  TaxBracket: {
-    table: "tax_brackets",
-    fields: [
-      "id",
-      "tax_year_id",
-      "lower_bound_cents",
-      "upper_bound_cents",
-      "base_tax_cents",
-      "marginal_rate",
-    ],
+    fields: ["id","label","start_date","end_date","is_current","last_updated"],
     business: false,
   },
 };
@@ -344,6 +302,7 @@ const API_TO_DB = {
 
   Invoice: {
     number: "invoice_number",
+    customer_name: "customer_name",
     subtotal: "subtotal_cents",
     vat_amount: "tax_cents",
     total: "total_cents",
@@ -380,7 +339,6 @@ const API_TO_DB = {
 
   AppSetting: {},
   TaxYear: {},
-  TaxBracket: {},
 };
 
 const MONEY_FIELDS = {
@@ -459,7 +417,6 @@ function mapInput(entity, input = {}) {
 
     if (entity === "Transaction" && key === "expense_type") {
       value = String(raw || "business");
-      out.is_business = value === "personal" ? 0 : 1;
     }
 
     if (entity === "Transaction" && key === "transfer_pair_id") {
@@ -479,9 +436,8 @@ function mapInput(entity, input = {}) {
         value = "unpaid";
       } else {
         out.is_draft = 0;
-
-        if (raw === "sent") value = "unpaid";
         if (raw === "partially_paid") value = "part_paid";
+        if (raw === "sent") value = "unpaid";
       }
     }
 
@@ -526,9 +482,7 @@ function mapRow(entity, row) {
     out.fees = fromCents(row.fees_cents);
     out.account_id = row.bank_account_id;
 
-    out.expense_type =
-      row.classification ||
-      (Number(row.is_business) === 0 ? "personal" : "business");
+    out.expense_type = row.classification || "business";
 
     out.import_key = row.source_fingerprint;
     out.transfer_pair_id = row.transfer_reference;
@@ -546,16 +500,9 @@ function mapRow(entity, row) {
     out.payment_methods = safeJson(row.payment_methods_json, ["eft"]);
 
     if (entity === "Invoice") {
+      out.customer_name = row.customer_name || "";
       out.amount_paid = fromCents(row.amount_paid_cents);
-
-      out.status =
-        Number(row.is_draft) === 1
-          ? "draft"
-          : row.status === "unpaid"
-            ? "sent"
-            : row.status === "part_paid"
-              ? "partially_paid"
-              : row.status;
+      out.status = Number(row.is_draft) === 1 ? "draft" : (row.status === "part_paid" ? "partially_paid" : row.status);
     } else if (row.status === "part_paid") {
       out.status = "partially_paid";
     }
@@ -568,6 +515,10 @@ function mapRow(entity, row) {
   ) {
     out.date = row.payment_date || row.paid_date;
     out.amount = fromCents(row.amount_cents);
+  }
+  if (entity === "ReservePayment") out.entry_type = row.entry_type || "payment";
+  if (entity === "TaxYear") {
+    out.is_current = Number(row.is_current) === 1;
   }
 
   return out;
@@ -633,15 +584,15 @@ function buildWhere(entity, filters, ownerId) {
         }
 
         if (entity === "Invoice" && key === "status") {
+          if (value === "partially_paid") normalized = "part_paid";
           if (value === "draft") {
             clauses.push("is_draft = 1");
             continue;
           }
-
-          clauses.push("is_draft = 0");
-
-          if (value === "sent") normalized = "unpaid";
-          if (value === "partially_paid") normalized = "part_paid";
+          if (value === "sent") {
+            clauses.push("is_draft = 0 AND status = 'unpaid'");
+            continue;
+          }
         }
 
         clauses.push(`${column} ${sqlOperator} ?`);
@@ -750,14 +701,6 @@ async function validateRelations(env, ownerId, entity, data) {
       "transactions",
       data.transaction_id,
       businessId,
-    ]);
-  }
-
-  if (entity === "TaxBracket") {
-    checks.push([
-      "tax_years",
-      data.tax_year_id,
-      null,
     ]);
   }
 
@@ -880,19 +823,15 @@ async function createEntity(env, session, entity, input) {
     data.account_type ??= "bank";
     data.opening_balance_cents ??= 0;
     data.account_name ??= "Hoofrekening";
-    data.is_active ??= 1;
   }
 
   if (entity === "Transaction") {
     data.transaction_type ??= "expense";
     data.amount_cents ??= 0;
     data.currency ??= "ZAR";
-    data.is_business ??=
-      data.classification === "personal" ? 0 : 1;
     data.classification ??= "business";
     data.fees_cents ??= 0;
     data.status ??= "paid";
-    data.source ??= "manual";
   }
 
   if (entity === "Invoice" || entity === "SupplierBill") {
@@ -904,8 +843,12 @@ async function createEntity(env, session, entity, input) {
   }
 
   if (entity === "Invoice") {
-    data.is_draft ??= 0;
     data.status ??= "unpaid";
+    data.is_draft ??= 0;
+  }
+
+  if (entity === "TaxYear") {
+    data.is_current ??= 0;
   }
 
   await validateRelations(
@@ -1074,6 +1017,35 @@ async function handleReceiptRoutes(request,env,session,url,headers){
    data.push({id:row.id,transaction_id:row.transaction_id,date,file_name:row.file_name,mime_type:row.mime_type,size_bytes:row.size_bytes,download_url:`/api/receipts/${encodeURIComponent(row.id)}/download`});
   }
   return json({ok:true,data},200,headers);
+ }
+ if(parts.length===4 && parts[3]==="details" && (request.method==="GET" || request.method==="PUT")){
+  const receiptId=decodeURIComponent(parts[2]);
+  const receipt=await env.DB.prepare("SELECT id,business_id FROM receipt_files WHERE id=? AND owner_id=? LIMIT 1").bind(receiptId,session.user_id).first();
+  if(!receipt) return json({ok:false,error:"Receipt not found."},404,headers);
+  if(request.method==="GET"){
+   const row=await env.DB.prepare("SELECT supplier,receipt_date,items_json,subtotal_cents,vat_cents,total_cents,allocations_json,ocr_text,reviewed_at,updated_at FROM receipt_details WHERE receipt_id=? AND owner_id=?").bind(receiptId,session.user_id).first();
+   if(!row) return json({ok:true,data:null},200,headers);
+   let items=[],allocations=[];
+   try{items=JSON.parse(row.items_json||"[]");}catch{}
+   try{allocations=JSON.parse(row.allocations_json||"[]");}catch{}
+   return json({ok:true,data:{...row,items,allocations}},200,headers);
+  }
+  const body=await request.json();
+  const supplier=String(body.supplier||"").slice(0,200), receiptDate=String(body.receipt_date||"").slice(0,10);
+  const items=Array.isArray(body.items)?body.items.slice(0,100):[];
+  const allocations=Array.isArray(body.allocations)?body.allocations.slice(0,30):[];
+  const subtotal=Math.max(0,Math.round(Number(body.subtotal_cents)||0));
+  const vat=Math.max(0,Math.round(Number(body.vat_cents)||0));
+  const total=Math.max(0,Math.round(Number(body.total_cents)||0));
+  if(!total) return json({ok:false,error:"Receipt total must be greater than zero."},400,headers);
+  if(!allocations.length || allocations.some(x=>!String(x.category||"").trim() || !(Number(x.amount_cents)>0)) || allocations.reduce((sum,x)=>sum+Math.round(Number(x.amount_cents)||0),0)!==total){
+   return json({ok:false,error:"Receipt allocations must add up exactly to the receipt total."},400,headers);
+  }
+  await env.DB.prepare(`INSERT INTO receipt_details (receipt_id,owner_id,business_id,supplier,receipt_date,items_json,subtotal_cents,vat_cents,total_cents,allocations_json,ocr_text,reviewed_at,updated_at)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+   ON CONFLICT(receipt_id) DO UPDATE SET supplier=excluded.supplier,receipt_date=excluded.receipt_date,items_json=excluded.items_json,subtotal_cents=excluded.subtotal_cents,vat_cents=excluded.vat_cents,total_cents=excluded.total_cents,allocations_json=excluded.allocations_json,ocr_text=excluded.ocr_text,reviewed_at=excluded.reviewed_at,updated_at=CURRENT_TIMESTAMP`)
+   .bind(receiptId,session.user_id,receipt.business_id,supplier,receiptDate,JSON.stringify(items),subtotal,vat,total,JSON.stringify(allocations),String(body.ocr_text||"").slice(0,20000),new Date().toISOString()).run();
+  return json({ok:true,data:{receipt_id:receiptId,reviewed:true}},200,headers);
  }
  if(request.method==="GET" && parts.length===4 && parts[3]==="download"){
   const row=await env.DB.prepare("SELECT * FROM receipt_files WHERE id=? AND owner_id=? LIMIT 1").bind(decodeURIComponent(parts[2]),session.user_id).first();
