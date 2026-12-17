@@ -582,8 +582,8 @@ function buildWhere(entity, filters, ownerId) {
         if (entity === "Invoice" && key === "status") {
           if (value === "partially_paid") normalized = "part_paid";
           if (value === "draft" || value === "sent") {
-            clauses.push("base44_status = ?");
-            values.push(value);
+            clauses.push("is_draft = ?");
+            values.push(1);
             continue;
           }
         }
@@ -714,11 +714,11 @@ async function validateRelations(env, ownerId, entity, data) {
 
 const SORT_COLUMNS = {
   Business: ["name", "created_at", "updated_at"],
-  Account: ["name", "created_at", "updated_at"],
+  Account: ["account_name", "created_at", "updated_at"],
   Transaction: ["transaction_date", "created_at", "updated_at"],
   Customer: ["name", "created_at", "updated_at"],
   Invoice: ["issue_date", "due_date", "invoice_number", "created_at", "updated_at"],
-  Payment: ["paid_date", "created_at"],
+  Payment: ["payment_date", "created_at"],
   Supplier: ["name", "created_at", "updated_at"],
   SupplierBill: ["issue_date", "due_date", "bill_number", "created_at", "updated_at"],
   SupplierBillPayment: ["paid_date", "created_at"],
@@ -815,11 +815,11 @@ async function createEntity(env, session, entity, input) {
   if (entity === "Account") {
     data.account_type ??= "bank";
     data.opening_balance_cents ??= 0;
-    data.name ??= "Hoofrekening";
+    data.account_name ??= "Hoofrekening";
   }
 
   if (entity === "Transaction") {
-    data.type ??= "expense";
+    data.transaction_type ??= "expense";
     data.amount_cents ??= 0;
     data.currency ??= "ZAR";
     data.classification ??= "business";
@@ -837,7 +837,7 @@ async function createEntity(env, session, entity, input) {
 
   if (entity === "Invoice") {
     data.status ??= "unpaid";
-    data.base44_status ??= data.status;
+    data.is_draft ??= 0;
   }
 
   if (entity === "TaxYear") {
