@@ -135,7 +135,7 @@ const ENTITY = {
 
   Transaction: {
     table: "transactions",
-    fields: ["id","business_id","bank_account_id","import_batch_id","transaction_date","description","transaction_type","category","amount_cents","currency","party","fees_cents","status","classification","transfer_reference","source_fingerprint","note"],
+    fields: ["id","business_id","bank_account_id","transaction_date","description","transaction_type","category","amount_cents","currency","party","fees_cents","status","classification","transfer_reference","source_fingerprint","note"],
     business: true,
   },
 
