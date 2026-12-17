@@ -2,15 +2,35 @@
 // The library and English language data are downloaded from the public CDN on first use;
 // no receipt image is uploaded to an OCR provider. PDF files use manual entry for now.
 let tesseractPromise;
+
+function loadTesseract() {
+  if (window.Tesseract && typeof window.Tesseract.createWorker === "function") {
+    return Promise.resolve(window.Tesseract);
+  }
+  if (!tesseractPromise) {
+    tesseractPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      script.async = true;
+      script.onload = () => {
+        if (window.Tesseract && typeof window.Tesseract.createWorker === "function") {
+          resolve(window.Tesseract);
+        } else {
+          reject(new Error("Tesseract.js het gelaai, maar createWorker ontbreek."));
+        }
+      };
+      script.onerror = () => reject(new Error("Tesseract.js kon nie vanaf die CDN gelaai word nie. Kontroleer jou internetverbinding en probeer weer."));
+      document.head.appendChild(script);
+    });
+  }
+  return tesseractPromise;
+}
+
 export async function readReceiptImage(file, onProgress = () => {}) {
   if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) {
     throw new Error("OCR currently supports JPG, PNG and WEBP images. For PDF receipts, enter the details manually.");
   }
-  if (!tesseractPromise) {
-    tesseractPromise = import(/* @vite-ignore */ "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
-  }
-  const TesseractModule = await tesseractPromise;
-  const Tesseract = TesseractModule.default || TesseractModule;
+  const Tesseract = await loadTesseract();
   let worker;
   try {
     worker = await Tesseract.createWorker("eng", 1, {
@@ -29,23 +49,26 @@ export function suggestReceiptFields(text) {
   const lines = String(text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const money = [];
   for (const line of lines) {
-    const match = line.match(/(?:R\s*)?([0-9]{1,3}(?:[, ]?[0-9]{3})*(?:\.[0-9]{2})|[0-9]+\.[0-9]{2})\s*$/i);
-    if (match) money.push(Number(match[1].replace(/[, ]/g, "")));
+    const matches = [...line.matchAll(/(?:R\s*)?([0-9]{1,3}(?:[, ]?[0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})/gi)];
+    if (matches.length) {
+      const match = matches[matches.length - 1];
+      money.push(Number(match[1].replace(/[, ]/g, "").replace(",", ".")));
+    }
   }
-  const totalLine = lines.find((line) => /\\b(total|amount due|grand total)\\b/i.test(line));
-  const vatLine = lines.find((line) => /\\b(vat|tax)\\b/i.test(line));
+  const totalLine = lines.find((line) => /\b(total|amount due|grand total)\b/i.test(line));
+  const vatLine = lines.find((line) => /\b(vat|tax)\b/i.test(line));
   const parseAmount = (line, preferFirst = false) => {
-    const matches = [...String(line || "").matchAll(/(?:R\\s*)?([0-9]{1,3}(?:[, ]?[0-9]{3})*(?:\\.[0-9]{2})|[0-9]+\\.[0-9]{2})/gi)];
+    const matches = [...String(line || "").matchAll(/(?:R\s*)?([0-9]{1,3}(?:[, ]?[0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})/gi)];
     if (!matches.length) return 0;
     const selected = preferFirst ? matches[0] : matches[matches.length - 1];
-    return Number(selected[1].replace(/[, ]/g, ""));
+    return Number(selected[1].replace(/[, ]/g, "").replace(",", "."));
   };
   const dateMatch = text.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b|\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/);
   let date = "";
   if (dateMatch) {
     date = dateMatch[1]
-      ? `${dateMatch[1]}-${String(dateMatch[2]).padStart(2,"0")}-${String(dateMatch[3]).padStart(2,"0")}`
-      : `${dateMatch[6]}-${String(dateMatch[5]).padStart(2,"0")}-${String(dateMatch[4]).padStart(2,"0")}`;
+      ? `${dateMatch[1]}-${String(dateMatch[2]).padStart(2, "0")}-${String(dateMatch[3]).padStart(2, "0")}`
+      : `${dateMatch[6]}-${String(dateMatch[5]).padStart(2, "0")}-${String(dateMatch[4]).padStart(2, "0")}`;
   }
   return {
     supplier: lines.slice(0, 3).join(" ").slice(0, 120),
