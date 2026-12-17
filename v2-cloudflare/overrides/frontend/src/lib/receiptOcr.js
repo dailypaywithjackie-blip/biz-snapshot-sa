@@ -47,6 +47,55 @@ export async function readReceiptImage(file, onProgress = () => {}) {
   return result?.data?.text || "";
 }
 
+function parseReceiptDate(text, lines) {
+  const monthNames = {
+    jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+    apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
+    aug: 8, august: 8, sep: 9, sept: 9, september: 9,
+    oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+  };
+  const toIso = (year, month, day) => {
+    year = Number(year);
+    month = Number(month);
+    day = Number(day);
+    if (year < 100) year += year >= 70 ? 1900 : 2000;
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return "";
+    return String(year) + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  };
+  const labelled = lines.filter((line) => /\b(date|datum|invoice date|receipt date|transaction date)\b/i.test(line));
+  const candidates = [...labelled, ...lines.filter((line) => !labelled.includes(line))];
+  for (const line of candidates) {
+    let match = line.match(/\b(20\d{2}|\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
+    if (match) {
+      const iso = toIso(match[1], match[2], match[3]);
+      if (iso) return iso;
+    }
+    match = line.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2}|\d{2})\b/);
+    if (match) {
+      const iso = toIso(match[3], match[2], match[1]);
+      if (iso) return iso;
+    }
+    match = line.match(/\b(\d{1,2})\s+([A-Za-z]{3,9})[,]?\s+(20\d{2}|\d{2})\b/i);
+    if (match) {
+      const month = monthNames[match[2].toLowerCase()];
+      if (month) {
+        const iso = toIso(match[3], month, match[1]);
+        if (iso) return iso;
+      }
+    }
+    match = line.match(/\b([A-Za-z]{3,9})\s+(\d{1,2})[,]?\s+(20\d{2}|\d{2})\b/i);
+    if (match) {
+      const month = monthNames[match[1].toLowerCase()];
+      if (month) {
+        const iso = toIso(match[3], month, match[2]);
+        if (iso) return iso;
+      }
+    }
+  }
+  return "";
+}
+
 export function suggestReceiptFields(text) {
   const lines = String(text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const money = [];
@@ -65,13 +114,7 @@ export function suggestReceiptFields(text) {
     const selected = preferFirst ? matches[0] : matches[matches.length - 1];
     return Number(selected[1].replace(/[, ]/g, "").replace(",", "."));
   };
-  const dateMatch = text.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b|\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/);
-  let date = "";
-  if (dateMatch) {
-    date = dateMatch[1]
-      ? `${dateMatch[1]}-${String(dateMatch[2]).padStart(2, "0")}-${String(dateMatch[3]).padStart(2, "0")}`
-      : `${dateMatch[6]}-${String(dateMatch[5]).padStart(2, "0")}-${String(dateMatch[4]).padStart(2, "0")}`;
-  }
+  const date = parseReceiptDate(text, lines);
   return {
     supplier: lines.slice(0, 3).join(" ").slice(0, 120),
     date,
