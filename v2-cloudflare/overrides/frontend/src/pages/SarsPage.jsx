@@ -48,6 +48,8 @@ export function SarsPage() {
         : base44.entities.ReservePayment.create(payload);
     },
     onSuccess: async () => {
+      const savedYear = taxYearOf(reserveDate);
+      if (years.includes(savedYear)) setPicked(savedYear);
       await qc.invalidateQueries({ queryKey: ["reserve-payments", id, "sars"] });
       setReserveAmount(""); setReserveNote(""); setReserveEntryType("payment"); setEditingReserve(null);
     },
@@ -70,6 +72,7 @@ export function SarsPage() {
   const reserveRows = (reserves.data || []).filter((item) => inTaxYear(item.date, year));
   const reservePaid = reserveRows.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const reserveRemaining = plannedReserve - reservePaid;
+  const otherYear = years.find((item) => item !== year && (query.data || []).some((tx) => inTaxYear(tx.date, item)));
   const range = taxYearRange(year);
   const table = TAX_TABLES[year];
   const L = (af, en) => label(language, af, en);
@@ -89,6 +92,7 @@ export function SarsPage() {
           <div className="tax-tabs" role="tablist">{views.map(([key, text]) => <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => setView(key)}>{text}</button>)}</div>
           {view === "tax" && <>
           <div className="notice"><strong>{L(`Belastingjaar ${year}: ${formatDate(range.from)} tot ${formatDate(range.to)}.`, `${year} tax year: ${formatDate(range.from)} to ${formatDate(range.to)}.`)}</strong> {L("Net transaksies tussen hierdie datums word getel.", "Only transactions between these dates are counted.")}</div>
+          {!transactions.length && <div className="notice tax-empty"><strong>{L(`Jy het geen transaksies vir ${year} in hierdie besigheid nie.`, `This business has no transactions for ${year}.`)}</strong> {otherYear ? <>{L("Jou ander transaksies is nog veilig in die app.", "Your other transactions are still safe in the app.")} <button type="button" className="text-button" onClick={() => setPicked(otherYear)}>{L(`Wys ${otherYear}`, `Show ${otherYear}`)}</button></> : L("Voeg transaksies by of voer 'n bankstaat in om jou belasting te bereken.", "Add transactions or import a bank statement to calculate your tax.")}</div>}
           <section className="stats-grid tax-totals">
             <Stat label={t("sars.income")} value={income} />
             <Stat label={t("sars.expenses")} value={expenses + fees} />
@@ -117,6 +121,7 @@ export function SarsPage() {
               <label>{language === "en" ? "Date" : "Datum"}<input type="date" required value={reserveDate} onChange={(event)=>setReserveDate(event.target.value)} /></label>
               <label>{language === "en" ? "Amount (R)" : "Bedrag (R)"}<input type="number" min="0.01" step="0.01" required value={reserveAmount} onChange={(event)=>setReserveAmount(event.target.value)} /></label>
               <label className="form-field-wide">{language === "en" ? "Note" : "Nota"}<input value={reserveNote} onChange={(event)=>setReserveNote(event.target.value)} /></label>
+              {reserveDate && !inTaxYear(reserveDate, year) && <p className="notice form-field-wide">{L(`Hierdie datum val in belastingjaar ${taxYearOf(reserveDate)}. Die inskrywing word daar gestoor en gewys, nie by ${year} nie.`, `This date falls in the ${taxYearOf(reserveDate)} tax year. The entry will be saved and shown there, not under ${year}.`)}</p>}
               <div className="form-actions">
                 <button className="primary-button" disabled={reserveSave.isPending}>{reserveSave.isPending ? (language === "en" ? "Saving…" : "Stoor…") : editingReserve ? (language === "en" ? "Update entry" : "Werk inskrywing by") : (language === "en" ? "Save entry" : "Stoor inskrywing")}</button>
                 {editingReserve && <button type="button" className="secondary-button" onClick={cancelReserveEdit}>{language === "en" ? "Cancel" : "Kanselleer"}</button>}
@@ -124,7 +129,7 @@ export function SarsPage() {
             </form>
             {reserveSave.error && <p className="error-note">{reserveSave.error.message}</p>}
             {reserves.error && <p className="error-note">{reserves.error.message}</p>}
-            <h3>{language === "en" ? "Reserve history" : "Reserwegeskiedenis"}</h3>
+            <h3 className="reserve-history">{language === "en" ? "Reserve history" : "Reserwegeskiedenis"}</h3>
             {reserves.isLoading ? <p>{language === "en" ? "Loading…" : "Laai…"}</p> : !reserveRows.length ? <p className="empty-state">{language === "en" ? "No SARS entries recorded yet." : "Nog geen SARS-inskrywings aangeteken nie."}</p> : (
               <div className="record-list">{reserveRows.map(item => <div className="record-row" key={item.id}>
                 <div><strong>{formatDate(item.date)} · {item.entry_type === "transfer" ? (language === "en" ? "Transfer to savings" : "Oorplasing na spaargeld") : (language === "en" ? "Payment to SARS" : "Betaling aan SARS")}</strong><small>{item.note}</small></div>

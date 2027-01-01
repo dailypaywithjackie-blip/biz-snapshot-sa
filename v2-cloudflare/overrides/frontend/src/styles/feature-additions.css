@@ -95,3 +95,4 @@
 .tax-form .form-actions{display:flex;flex-wrap:wrap}
 .tax-steps+h3,.tax-answer+h3{margin-top:20px}
 @media(max-width:580px){.stats-grid.tax-totals{grid-template-columns:1fr}}
+.reserve-history{margin-top:24px}.tax-empty{margin-top:12px}.tax-empty .text-button{text-decoration:underline;font-size:12px}
