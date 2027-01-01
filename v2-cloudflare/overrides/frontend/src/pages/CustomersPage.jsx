@@ -6,7 +6,7 @@ import { useLanguage } from "@/lib/LanguageContext";
 import { appText } from "@/lib/words";
 import { formatCurrency } from "@/lib/format";
 import { readPriceList, readSetting, writeSetting } from "@/lib/settingsStore";
-import { guessMailbox, MAILBOXES, mailLink, onPhone } from "@/lib/mailLink";
+import { guessMailbox, MAILBOXES, insideApp, mailLink, onPhone } from "@/lib/mailLink";
 import { cleanPayLink, readPayCode } from "@/lib/payCode";
 import { invoicePdf } from "@/lib/invoicePdf";
 import { saveFile } from "@/lib/xlsx";
@@ -298,6 +298,8 @@ function InBooks({ entry, set, amount, accounts, books, L, en }) {
 function InvoiceSheet({ code, onSetup, invoice, businessId, business, person, mine, paid, day, L, onClose }) {
   const [done, setDone] = useState("");
   const qc = useQueryClient();
+  const [plainShare, setPlainShare] = useState(false); // the first way failed, so the next press sends the file alone
+  const [reason, setReason] = useState("");
   const [choosing, setChoosing] = useState(false);
   const [box, setBox] = useState({ from: "", mailbox: "" });
   const saveBox = useMutation({
@@ -328,18 +330,30 @@ function InvoiceSheet({ code, onSetup, invoice, businessId, business, person, mi
     code: left > 0 ? code : null, codeLabel: L("Skandeer om te betaal", "Scan to pay"), payLink: left > 0 ? mine.payLink : "", payLabel: L("Op jou foon? Druk hier om te betaal", "On your phone? Tap here to pay"),
   })], `${L("Faktuur", "Invoice")}-${String(invoice.number).replace(/[^a-zA-Z0-9_-]+/g, "-")}.pdf`, { type: "application/pdf" });
   const sendPdf = async () => {
-    const file = makeFile(), pack = { files: [file], title: file.name, text: message };
-    if (phoneHere && navigator.canShare?.(pack)) {
-      try { await navigator.share(pack); return; } catch (problem) { if (problem?.name === "AbortError") return; }
+    const file = makeFile();
+    let why = "";
+    if (phoneHere) {
+      // Some phones only accept the file on its own, without the message.
+      const pack = [{ files: [file], title: file.name, text: message }, { files: [file] }].find((item) => { try { return navigator.canShare?.(item); } catch { return false; } });
+      why = navigator.share ? "no-file" : "no-share";
+      if (pack && !plainShare) {
+        try { await navigator.share(pack); return; }
+        catch (problem) { if (problem?.name === "AbortError") return; why = problem?.name || "error"; setPlainShare(true); }
+      } else if (pack) {
+        try { await navigator.share({ files: [file] }); return; }
+        catch (problem) { if (problem?.name === "AbortError") return; why = `${problem?.name || "error"}-2`; }
+      }
     }
     // This device cannot pass a file to another app, so save it and explain the last step.
-    saveFile(file, file.name); say(pasteBox ? "steps-pdf" : "attach");
+    saveFile(file, file.name); setReason(why); say(pasteBox ? "steps-pdf" : phoneHere ? "attach-phone" : "attach");
   };
   const savePdf = () => { const file = makeFile(); saveFile(file, file.name); say("saved"); };
   const closeHelp = (event) => { if (!event.currentTarget.open) { try { localStorage.setItem(HELP_SEEN, "yes"); } catch { /* It simply opens again next time. */ } } };
   return <div className="modal-backdrop invoice-view"><section className="modal-card invoice-card" role="dialog" aria-modal="true" aria-label={`${L("Faktuur", "Invoice")} ${invoice.number}`}>
     <div className="invoice-tools no-print"><button type="button" className="primary-button" onClick={sendPdf}>{L("Stuur faktuur (PDF)", "Send invoice (PDF)")}</button><button type="button" className="secondary-button" onClick={savePdf}>{L("Stoor PDF", "Save PDF")}</button><button type="button" className="secondary-button" onClick={() => window.print()}>{L("Druk", "Print")}</button><button type="button" className="secondary-button" onClick={onClose}>{L("Maak toe", "Close")}</button></div>
     {done === "attach" && <p className="notice no-print" role="status"><strong>{L("Die PDF is op hierdie toestel gestoor.", "The PDF is saved on this device.")}</strong> {L("Druk nou WhatsApp of E-pos hieronder. Heg dan die PDF aan met die skuifspeld of + voor jy stuur. Jy kry dit by jou aflaaie (Downloads).", "Now press WhatsApp or Email below. Then attach the PDF with the paper clip or + before you send. You will find it in your Downloads.")}</p>}
+    {done === "attach-phone" && <div className="notice no-print" role="status"><strong>{L("Die PDF is op jou foon gestoor.", "The PDF is saved on your phone.")}</strong> {insideApp() ? L("Hierdie skerm is binne-in 'n ander app oop, en kan nie die PDF self deurgee nie. Maak Biz Snapshot in Chrome of Safari oop, dan gaan die PDF vanself saam.", "This screen is open inside another app and cannot pass the PDF on. Open Biz Snapshot in Chrome or Safari and the PDF goes along by itself.") : plainShare && !reason.endsWith("-2") ? L("Druk weer op Stuur faktuur (PDF). Die app probeer dan op 'n ander manier.", "Press Send invoice (PDF) again. The app then tries another way.") : L("Jou blaaier kan nie die PDF self vir WhatsApp gee nie. In Chrome of Safari werk dit gewoonlik.", "Your browser cannot pass the PDF to WhatsApp. It usually works in Chrome or Safari.")}
+      <p>{L("Of heg dit self aan: druk WhatsApp hieronder, dan die skuifspeld of +, kies Dokument en kies die faktuur.", "Or attach it yourself: press WhatsApp below, then the paper clip or +, choose Document and choose the invoice.")}</p>{reason && <small>{L("Kode", "Code")}: {reason}</small>}</div>}
     {done === "saved" && <p className="notice no-print" role="status">{L("Die PDF is gestoor. Jy kry dit by jou aflaaie (Downloads).", "The PDF is saved. You will find it in your Downloads.")}</p>}
     <div className="invoice-tools message no-print"><span>{L("Net 'n boodskap, sonder die PDF:", "Only a message, without the PDF:")}</span><a className="secondary-button" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length >= 10 ? phone : ""}?text=${encodeURIComponent(message)}`}>WhatsApp</a>{pasteBox ? <button type="button" className="secondary-button" onClick={() => say("steps")}>{L("E-pos", "Email")}</button> : <a className="secondary-button" target={phoneHere || !mine.from || mine.mailbox === "device" ? undefined : "_blank"} rel="noreferrer" href={mailLink({ from: mine.from, mailbox: mine.mailbox, to: person?.email || "", subject, body: message })}>{L("E-pos", "Email")}</a>}<button type="button" className="secondary-button" onClick={copy}>{L("Kopieer boodskap", "Copy message")}</button></div>
     {!code && !mine.payLink && <p className="micro-note no-print">{L("Wil jy hê kliënte moet kan skandeer om te betaal?", "Want clients to be able to scan to pay?")} <button type="button" className="text-button" onClick={onSetup}>{L("Voeg Scan to Pay by", "Add Scan to Pay")}</button></p>}

@@ -1,6 +1,7 @@
 import { chosenLanguage } from "@/lib/serverText";
 const say = (af, en) => (chosenLanguage() === "en" ? en : af);
 import { parseAmount } from "@/lib/bankImport";
+import { prepareReceipt, turn } from "@/lib/receiptImage";
 
 // Browser-side OCR helper. Receipt pixels are processed in the browser by Tesseract.js.
 // The library and English language data are downloaded from the public CDN on first use;
@@ -30,25 +31,40 @@ function loadTesseract() {
   return tesseractPromise;
 }
 
-export async function readReceiptImage(file, onProgress = () => {}) {
-  if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) {
-    throw new Error(say("Die app kan JPG-, PNG- en WEBP-foto's lees. Tik PDF-strokies self in.", "The app can read JPG, PNG and WEBP photos. Enter PDF receipts yourself."));
-  }
+// Reads the photo in a few ways until two readings agree on the total. One reading alone is offered, but marked as not sure.
+export async function readReceipt(file, onProgress = () => {}) {
+  if (!file || file.type === "application/pdf") throw new Error(say("Die app kan nie PDF-strokies lees nie. Vul dit self in.", "The app cannot read PDF receipts. Fill it in yourself."));
+  const views = await prepareReceipt(file);
+  onProgress(5);
   const Tesseract = await loadTesseract();
-  if (typeof Tesseract.recognize !== "function") {
-    throw new Error(say("Die strokieleser het nie reg gelaai nie. Herlaai die bladsy en probeer weer.", "The receipt reader did not load properly. Reload the page and try again."));
-  }
-
-  // Use the supported one-shot API. It manages its worker internally and avoids
-  // relying on a possibly incompatible worker object from an older cached CDN build.
-  const result = await Tesseract.recognize(file, "eng", {
-    logger: (message) => {
-      if (message.status === "recognizing text") {
-        onProgress(Math.round((message.progress || 0) * 100));
-      }
-    },
-  });
-  return result?.data?.text || "";
+  const ways = [...(views.cut ? [["slipSoft", "6"]] : []), ["wholeSoft", "6"], ["slipSoft", "4"], ["slipHard", "6"], ["wholeSoft", "4"], ["wholeHard", "6"]];
+  let step = 0;
+  const began = Date.now(), late = () => Date.now() - began > 30000;
+  const worker = await Tesseract.createWorker("eng", 1, { logger: (message) => { if (message.status === "recognizing text") onProgress(Math.min(99, Math.round(10 + (step + (message.progress || 0)) * 89 / Math.max(3, step + 1)))); } });
+  const seen = [];
+  const read = async (canvas, mode) => {
+    await worker.setParameters({ tessedit_pageseg_mode: mode, preserve_interword_spaces: "1" });
+    const { data } = await worker.recognize(canvas, { rotateAuto: true });
+    seen.push({ text: data.text || "", trust: data.confidence || 0, ...suggestReceiptFields(data.text) }); step++;
+  };
+  const agreed = () => { const count = new Map(); for (const row of seen) if (row.labelled) count.set(row.total, (count.get(row.total) || 0) + 1); const [first, second] = [...count].sort((a, b) => b[1] - a[1]); return first?.[1] >= 2 && first[1] > (second?.[1] || 0) ? first[0] : 0; };
+  try {
+    for (const [view, mode] of ways) { await read(views[view](), mode); if (agreed() && seen.some((row) => row.date)) break; if ((step >= 4 && agreed()) || (step >= 2 && late())) break; }
+    // Nothing readable: the slip may have been photographed sideways.
+    if (!late() && !seen.some((row) => row.labelled || row.date)) for (const quarter of [1, 3]) { await read(turn(views.wholeSoft(), quarter), "6"); if (seen.at(-1).labelled) break; }
+  } finally { worker.terminate?.(); }
+  return bestFields(seen, agreed());
+}
+const most = (values) => { const count = new Map(); for (const value of values) if (value) count.set(value, (count.get(value) || 0) + 1); return [...count].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+// How much a line looks like a real name: letters and whole words, few loose signs.
+const nameScore = (text) => { const words = text.split(/\s+/), good = words.filter((word) => /^[A-Za-z][A-Za-z'&.-]{2,}$/.test(word)).join("").length; return good / Math.max(1, text.length) + Math.min(good, 14) / 28; };
+// Shadows leave loose signs next to the name; keep the part that reads like one.
+const tidyName = (text) => String(text || "").split(/\s{3,}/).sort((a, b) => nameScore(b) - nameScore(a))[0].replace(/^(?:\W*\b[A-Za-z]{1,2}\b\W+(?=[A-Z]))+/, "").replace(/\s+/g, " ").trim();
+export function bestFields(seen, agreed) {
+  const byTrust = [...seen].sort((a, b) => b.trust - a.trust), main = byTrust.find((row) => agreed ? row.total === agreed : row.labelled) || byTrust[0] || { text: "", items: [] };
+  const names = byTrust.map((row) => tidyName(row.supplier)).filter((name) => name && nameScore(name) >= 0.85).sort((a, b) => nameScore(b) - nameScore(a));
+  const total = agreed || main.total || most(byTrust.map((row) => row.total)) || 0;
+  return { text: main.text, items: main.items || [], supplier: names[0] || "", date: most(byTrust.map((row) => row.date)) || "", vat: most(byTrust.filter((row) => row.vat < total).map((row) => row.vat)) || 0, subtotal: 0, total, sure: Boolean(agreed) };
 }
 
 function parseReceiptDate(text, lines) {
@@ -121,18 +137,18 @@ function amountsIn(line) {
 }
 export function suggestReceiptFields(text) {
   const lines = String(text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const isTotal = (line) => /\b(total|totaal|amount\s*due|balance\s*due)\b/i.test(line) && !/sub\s*-?\s*tot|subtot|saving|discount|items|vat|btw|tax/i.test(line);
+  const isTotal = (line) => /(^|[^a-z])([t7][o0][t7]a{1,2}[l1i|]|amount\s*due|balance\s*due|te\s*betaal)(?![a-z])/i.test(line) && !/sub\s*-?\s*[t7][o0][t7]|saving|spaar|discount|afslag|items|vat|btw|tax/i.test(line);
+  const isCard = (line) => /\b(visa|master\s*card|debit|credit|kaart|card|kredietkaart|eft|snapscan|zapper)\b/i.test(line) && !/number|no\b/i.test(line);
+  const skip = /\b(change|tendered|cash|kontant|kleingeld|rounding)\b/i;
   // The amount can stand on the line after the word "Total".
-  const totals = lines.flatMap((line, i) => isTotal(line) ? (amountsIn(line).length ? amountsIn(line) : amountsIn(lines[i + 1])) : []);
-  const every = lines.filter((line) => !/\b(change|tendered|cash|kleingeld)\b/i.test(line)).flatMap(amountsIn);
+  const totals = lines.flatMap((line, i) => isTotal(line) ? (amountsIn(line).length ? amountsIn(line) : /\d/.test(line) || skip.test(lines[i + 1] || "") ? [] : amountsIn(lines[i + 1])) : []);
+  const cards = lines.filter(isCard).flatMap(amountsIn);
+  const every = lines.filter((line) => !skip.test(line) && !/@/.test(line)).flatMap(amountsIn);
   const vatLine = lines.find((line) => /\b(vat|btw|tax)\b/i.test(line) && amountsIn(line).length);
-  const vat = amountsIn(vatLine);
+  const vat = amountsIn(vatLine), labelled = totals.length ? totals : cards;
   return {
-    supplier: shopName(lines),
-    date: parseReceiptDate(text, lines),
-    subtotal: 0,
-    vat: vat[vat.length - 1] || 0,
-    total: totals.length ? Math.max(...totals) : every.length ? Math.max(...every) : 0,
+    supplier: shopName(lines), date: parseReceiptDate(text, lines), subtotal: 0, vat: vat[vat.length - 1] || 0,
+    total: labelled.length ? Math.max(...labelled) : every.length ? Math.max(...every) : 0, labelled: labelled.length > 0,
     items: lines.slice(0, 40),
   };
 }

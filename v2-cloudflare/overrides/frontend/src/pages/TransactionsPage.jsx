@@ -9,7 +9,8 @@ import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { encodeSplitNote, decodeSplitNote } from "@/lib/splitTransactions";
 import { uploadReceipt, saveReceiptDetails, listReceipts, getReceiptDetails } from "@/lib/api";
-import { readReceiptImage, suggestReceiptFields } from "@/lib/receiptOcr";
+import { readReceipt } from "@/lib/receiptOcr";
+import { smallerPhoto } from "@/lib/receiptImage";
 import { inTaxYear, taxYearOf } from "@/lib/tax";
 import { useYear } from "@/lib/YearContext";
 import { applyKind, incomeKinds, kindOf, SALARY } from "@/lib/incomeKind";
@@ -34,6 +35,7 @@ export function TransactionsPage() {
   const [receiptAllocations,setReceiptAllocations]=useState([{category:"Other",amount:""}]);
   const [ocrProgress,setOcrProgress]=useState(null);
   const [ocrError,setOcrError]=useState("");
+  const [receiptSure,setReceiptSure]=useState(false);
   const [editingTransaction,setEditingTransaction]=useState(null);
   const [editingReceipt,setEditingReceipt]=useState(null);
   const [receiptSaveBusy,setReceiptSaveBusy]=useState(false);
@@ -80,7 +82,7 @@ export function TransactionsPage() {
     onSuccess: async (transaction) => {
       if(receiptFile){
         try{
-          const uploaded=await uploadReceipt({businessId:id,transactionId:transaction.id,file:receiptFile});
+          const uploaded=await uploadReceipt({businessId:id,transactionId:transaction.id,file:await smallerPhoto(receiptFile)});
           if(Number(receiptFields.total)>0){
             const allocations=receiptAllocations.map(x=>({category:x.category,amount_cents:Math.round(Number(x.amount)*100)}));
             await saveReceiptDetails(uploaded.id,{supplier:receiptFields.supplier,receipt_date:receiptFields.date,items:receiptFields.items,subtotal_cents:Math.round(Number(receiptFields.subtotal||0)*100),vat_cents:vatRegistered?Math.round(Number(receiptFields.vat||0)*100):0,total_cents:Math.round(Number(receiptFields.total)*100),allocations,ocr_text:receiptOcrText});
@@ -107,7 +109,7 @@ export function TransactionsPage() {
   };
   const clearReceipt = () => { setReceiptFile(null); setReceiptOcrText(""); setReceiptFields({supplier:"",date:"",subtotal:"",vat:"",total:"",items:[]}); setReceiptAllocations([{category:"Other",amount:""}]); setOcrProgress(null); setOcrError(""); setEditingReceipt(null); };
   const runOcr = async (file) => {
-    try{setOcrError("");setOcrProgress(0);const text=await readReceiptImage(file,setOcrProgress);setReceiptOcrText(text);const found=suggestReceiptFields(text);setReceiptFields({supplier:found.supplier,date:found.date,subtotal:String(found.subtotal||""),vat:vatRegistered?String(found.vat||""):"",total:String(found.total||""),items:found.items||[]});const detectedTotal=Number(found.total)||0;const detectedDate=found.date||form.date;const detectedSupplier=found.supplier||"";const detectedCategory=EXPENSE.includes(form.category)?form.category:"Other";setReceiptAllocations([{category:detectedCategory,amount:String(detectedTotal||"")}]);if(detectedTotal>0){setForm(current=>({...current,direction:"out",date:detectedDate,description:detectedSupplier?(language==="en"?("Purchase from "+detectedSupplier):("Aankoop by "+detectedSupplier)):(language==="en"?"Receipt expense":"Strokie-uitgawe"),party:detectedSupplier,category:detectedCategory,amount:String(detectedTotal),fees:"0",expense_type:"business"}));setSplitOn(false);setSplits([]);}setOcrProgress(null);}catch(error){setOcrProgress(null);setOcrError(error.message);}
+    try{setOcrError("");setOcrProgress(0);const found=await readReceipt(file,setOcrProgress);setReceiptOcrText(found.text);setReceiptSure(found.sure);setReceiptFields({supplier:found.supplier,date:found.date,subtotal:String(found.subtotal||""),vat:vatRegistered?String(found.vat||""):"",total:String(found.total||""),items:found.items||[]});const detectedTotal=Number(found.total)||0;const detectedDate=found.date||blank().date;const detectedSupplier=found.supplier||"";const detectedCategory=EXPENSE.includes(form.category)?form.category:"Other";setReceiptAllocations([{category:detectedCategory,amount:String(detectedTotal||"")}]);/* Fill in whatever was read, even if the total is missing. */if(detectedTotal>0||found.date||detectedSupplier){setForm(current=>({...current,direction:"out",date:detectedDate,description:detectedSupplier?(language==="en"?("Purchase from "+detectedSupplier):("Aankoop by "+detectedSupplier)):(language==="en"?"Receipt expense":"Strokie-uitgawe"),party:detectedSupplier,category:detectedCategory,amount:detectedTotal>0?String(detectedTotal):"",fees:"0",expense_type:"business"}));setSplitOn(false);setSplits([]);}setOcrProgress(null);}catch(error){setOcrProgress(null);setOcrError(error.message);}
   };
   const pickReceipt = (file) => {
     if (!file) return;
@@ -196,9 +198,10 @@ export function TransactionsPage() {
           <label className="secondary-button">{en ? "Choose a photo or PDF" : "Kies 'n foto of PDF"}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => { pickReceipt(event.target.files?.[0]); event.target.value = ""; }} /></label></div>
         {receiptFile && <p className="micro-note">{receiptFile.name}</p>}
         {ocrProgress !== null && <div className="scan-progress" role="status"><span>{en ? "Reading your receipt…" : "Lees jou strokie…"} {ocrProgress}%</span><progress max="100" value={ocrProgress} /></div>}
-        {ocrError && <p className="error-note">{en ? "The app could not read this receipt. Fill it in yourself below; the photo is still kept." : "Die app kon nie hierdie strokie lees nie. Vul dit self hieronder in; die foto word steeds gebêre."}</p>}
-        {receiptFile && ocrProgress === null && !ocrError && (Number(receiptFields.total) > 0 ? <p className="notice">{en ? "Found a total of" : "Totaal gevind:"} <strong>{formatCurrency(Number(receiptFields.total))}</strong>. {en ? "Compare it with the receipt before you save." : "Vergelyk dit met die strokie voordat jy stoor."}</p> : <p className="notice">{en ? "No total was read. Fill in the amount yourself below." : "Geen totaal is gelees nie. Vul self die bedrag hieronder in."}</p>)}
-        <p className="micro-note">{en ? "The reading happens on your own device." : "Die lees gebeur op jou eie toestel."}</p>
+        {ocrError && <p className="error-note" title={ocrError}>{en ? "The app could not read this receipt. Fill it in yourself below; the photo is still kept." : "Die app kon nie hierdie strokie lees nie. Vul dit self hieronder in; die foto word steeds gebêre."} <small>({ocrError})</small></p>}
+        {receiptFile && ocrProgress === null && !ocrError && (Number(receiptFields.total) > 0 ? <p className="notice">{en ? "Found a total of" : "Totaal gevind:"} <strong>{formatCurrency(Number(receiptFields.total))}</strong>. {receiptSure ? (en ? "Compare it with the receipt before you save." : "Vergelyk dit met die strokie voordat jy stoor.") : (en ? "The app is not sure about this amount. Check it carefully." : "Die app is nie seker van hierdie bedrag nie. Kyk mooi of dit reg is.")}</p> : <p className="notice">{en ? "No total was read. Fill in the amount yourself below, or take the photo again: slip flat, good light, no shadow, and close enough to fill the screen." : "Geen totaal is gelees nie. Vul self die bedrag hieronder in, of neem die foto weer: strokie plat, goeie lig, geen skadu, en naby genoeg dat dit die skerm vol maak."}</p>)}
+        {receiptFile && receiptFile.type !== "application/pdf" && ocrProgress === null && !ocrError && !receiptFields.date && <p className="notice">{en ? "The date was not read. Today's date is filled in; change it if the slip is older." : "Die datum is nie gelees nie. Vandag se datum is ingevul; verander dit as die strokie ouer is."}</p>}
+        <p className="micro-note">{en ? "For the best result: lay the slip flat, in good light without a shadow, and go close enough to fill the screen. The reading happens on your own device." : "Vir die beste resultaat: lê die strokie plat, in goeie lig sonder 'n skadu, en gaan naby genoeg dat dit die skerm vol maak. Die lees gebeur op jou eie toestel."}</p>
       </section>}
 
       {editingReceipt && <section className="panel">

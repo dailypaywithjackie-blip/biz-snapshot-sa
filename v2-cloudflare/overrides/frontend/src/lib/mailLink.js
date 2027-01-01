@@ -1,7 +1,10 @@
 // Opens the chosen web mailbox (e.g. her side-hustle Gmail) instead of whatever mail program the computer uses.
 export const MAILBOXES = [["gmail", "Gmail"], ["outlook", "Outlook.com / Hotmail"], ["yahoo", "Yahoo"], ["office", "GoDaddy: Outlook / Microsoft 365"], ["godaddy", "GoDaddy: Webmail / Professional Email"], ["device", ""]];
 export const guessMailbox = (address) => { const domain = String(address).toLowerCase().split("@")[1] || ""; return /^(gmail|googlemail)\./.test(domain) ? "gmail" : /^(outlook|hotmail|live|msn)\./.test(domain) ? "outlook" : /^(yahoo|ymail)\./.test(domain) ? "yahoo" : ""; };
-export const onPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// Also true when a phone browser is set to "Desktop site", which hides that it is a phone.
+export const onPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) || (navigator.maxTouchPoints > 0 && Math.min(window.screen.width, window.screen.height) <= 500);
+// Browsers inside other apps, and a few others, cannot hand a file to WhatsApp.
+export const insideApp = () => /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)|GSA\//i.test(navigator.userAgent);
 
 export function mailLink({ from, mailbox, to, subject, body, phone = onPhone() }) {
   const e = encodeURIComponent;
