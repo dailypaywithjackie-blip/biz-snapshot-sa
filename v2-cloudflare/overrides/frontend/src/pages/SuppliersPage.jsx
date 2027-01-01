@@ -3,17 +3,21 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
+import { formatCurrency } from "@/lib/format";
+import { SupplierBills, useSupplierBills } from "@/components/SupplierBills";
 
 export function SuppliersPage() {
   const { activeBusiness } = useBusinesses();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const id = activeBusiness?.id;
   const qc = useQueryClient();
   const [form, setForm] = useState({ name: "", email: "", phone: "", notes: "" });
   const query = useQuery({ queryKey: ["suppliers", id], enabled: Boolean(id), queryFn: () => base44.entities.Supplier.filter({ business_id: id }, "name") });
+  const [added, setAdded] = useState("");
+  const bills = useSupplierBills(id);
   const save = useMutation({
     mutationFn: () => base44.entities.Supplier.create({ ...form, business_id: id }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["suppliers", id] }); setForm({ name: "", email: "", phone: "", notes: "" }); },
+    onSuccess: async (supplier) => { await qc.invalidateQueries({ queryKey: ["suppliers", id] }); setAdded(supplier.id); setForm({ name: "", email: "", phone: "", notes: "" }); },
   });
   if (!activeBusiness) return <main className="page-wrap"><h1>{t("suppliers.title")}</h1><p>{t("accounts.first")}</p></main>;
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -29,9 +33,10 @@ export function SuppliersPage() {
       </form>
       {save.error && <p className="error-note">{save.error.message}</p>}
     </section>
+    <SupplierBills key={id} business={activeBusiness} suppliers={query.data || []} chosenSupplier={added} />
     <section className="panel"><h2>{t("suppliers.list")}</h2>
       {query.isLoading ? <p>{t("suppliers.loading")}</p> : query.error ? <p className="error-note">{query.error.message}</p> : !query.data?.length ? <p className="empty-state">{t("suppliers.empty")}</p> :
-        <div className="record-list">{query.data.map((supplier) => <div className="record-row" key={supplier.id}><div><strong>{supplier.name}</strong><small>{supplier.email} {supplier.phone && `· ${supplier.phone}`}</small></div></div>)}</div>}
+        <div className="record-list">{query.data.map((supplier) => { const owed = bills.open.filter((row) => row.supplier_id === supplier.id).reduce((sum, row) => sum + row.remaining, 0); return <div className="record-row" key={supplier.id}><div><strong>{supplier.name}</strong><small>{supplier.email} {supplier.phone && `· ${supplier.phone}`}</small></div>{owed > 0 && <b>{language === "en" ? "I owe" : "Ek skuld"} {formatCurrency(owed)}</b>}</div>; })}</div>}
     </section>
   </main>;
 }
