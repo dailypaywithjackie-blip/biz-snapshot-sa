@@ -8,6 +8,7 @@ import { formatCurrency, formatDate } from "@/lib/format";
 import { encodeSplitNote, decodeSplitNote } from "@/lib/splitTransactions";
 import { uploadReceipt, saveReceiptDetails, listReceipts, getReceiptDetails } from "@/lib/api";
 import { readReceiptImage, suggestReceiptFields } from "@/lib/receiptOcr";
+import { applyKind, incomeKinds, kindOf, SALARY } from "@/lib/incomeKind";
 import "@/styles/feature-additions.css";
 
 const INCOME = ["Sales", "Services", "Digital Products", "Other"];
@@ -144,7 +145,9 @@ export function TransactionsPage() {
           <label>{t("transactions.date")}<input type="date" required value={form.date} onChange={(event) => update("date", event.target.value)} /></label>
           <label>{t("transactions.description")}<input required value={form.description} onChange={(event) => update("description", event.target.value)} /></label>
           <label>{form.direction === "in" ? t("transactions.customer") : t("transactions.supplier")}<input value={form.party} onChange={(event) => update("party", event.target.value)} /></label>
-          {!splitOn && <label>{t("transactions.category")}<select value={form.category} onChange={(event) => update("category", event.target.value)}>{(form.direction === "in" ? INCOME : EXPENSE).map((category) => <option key={category}>{category}</option>)}</select></label>}
+          {form.direction === "in" && !splitOn && <label className="form-field-wide">{language === "en" ? "What kind of money is this?" : "Watter soort geld is dit?"}<select value={kindOf(form)} onChange={(event) => setForm((current) => ({ ...current, ...applyKind(event.target.value, current.category) }))}>{incomeKinds(language === "en").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+          {form.direction === "in" && !splitOn && form.category === SALARY && <p className="salary-note form-field-wide">{language === "en" ? <><strong>Your salary does not count as business income.</strong> Enter your gross salary and PAYE once under SARS planning › My tax. Do not add it anywhere else.</> : <><strong>Jou salaris tel nie as besigheidsinkomste nie.</strong> Vul jou bruto salaris en PAYE een keer in by SARS-beplanning › My belasting. Moet dit nêrens anders bysit nie.</>}</p>}
+          {!splitOn && !(form.direction === "in" && form.expense_type === "personal") && <label>{t("transactions.category")}<select value={form.category} onChange={(event) => update("category", event.target.value)}>{(form.direction === "in" ? INCOME : EXPENSE).map((category) => <option key={category}>{category}</option>)}</select></label>}
           <label>{t("transactions.total")}<input type="number" min="0.01" step="0.01" required value={form.amount} onChange={(event) => update("amount", event.target.value)} /></label>
           {form.direction === "in" ? <label>{t("transactions.fees")}<input type="number" min="0" step="0.01" value={form.fees} onChange={(event) => update("fees", event.target.value)} /></label> :
             !splitOn ? <label>{t("transactions.expenseFor")}<select value={form.expense_type} onChange={(event) => update("expense_type", event.target.value)}>{classes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label> : null}
@@ -213,7 +216,7 @@ export function TransactionsPage() {
               const decoded = decodeSplitNote(item.note || "");
               const split = Boolean(decoded.splits?.length);
               const summary = split ? decoded.splits.map((part) => part.category + ": " + formatCurrency(part.amount)).join(" · ") : item.category;
-              return <tr key={item.id}><td>{formatDate(item.date)}</td><td>{item.description || item.party}</td><td>{summary}{split && <small>{language === "en" ? "One bank transaction" : "Een banktransaksie"} · {decoded.splits.length} {language === "en" ? "parts" : "dele"}</small>}</td><td>{item.direction === "in" ? t("transactions.inLabel") : item.expense_type === "personal" ? t("transactions.personal") : t("transactions.outLabel")}</td><td className="money">{item.direction === "in" ? "+" : "−"}{formatCurrency(item.amount)}</td><td><button type="button" className="secondary-button compact" onClick={() => startEdit(item)} aria-label={language === "en" ? "Edit transaction" : "Wysig transaksie"}><Pencil size={14} /> {language === "en" ? "Edit" : "Wysig"}</button></td></tr>;
+              return <tr key={item.id}><td>{formatDate(item.date)}</td><td>{item.description || item.party}</td><td>{summary}{split && <small>{language === "en" ? "One bank transaction" : "Een banktransaksie"} · {decoded.splits.length} {language === "en" ? "parts" : "dele"}</small>}</td><td>{item.direction === "in" ? (split || kindOf(item) === "business" ? t("transactions.inLabel") : incomeKinds(language === "en").find(([value]) => value === kindOf(item))[1]) : item.expense_type === "uncertain" ? t("transactions.uncertain") : item.expense_type === "personal" ? t("transactions.personal") : t("transactions.outLabel")}</td><td className="money">{item.direction === "in" ? "+" : "−"}{formatCurrency(item.amount)}</td><td><button type="button" className="secondary-button compact" onClick={() => startEdit(item)} aria-label={language === "en" ? "Edit transaction" : "Wysig transaksie"}><Pencil size={14} /> {language === "en" ? "Edit" : "Wysig"}</button></td></tr>;
             })}</tbody>
           </table></div>
         )}

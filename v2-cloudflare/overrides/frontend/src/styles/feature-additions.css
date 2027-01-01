@@ -109,3 +109,16 @@
 .jar-next.ok{background:var(--mint-soft);color:var(--green)}
 .jar-in{color:var(--green);white-space:nowrap}.jar-out{color:#8e4f37;white-space:nowrap}
 .jar-months table{min-width:0}.jar-months td,.jar-months th{white-space:nowrap}
+
+/* Salary and SARS readiness notes */
+.salary-note{margin:12px 0;padding:13px 15px;border:1px solid #ead9a4;border-radius:12px;background:#fdf7e1;color:#54481d;font-size:13px;line-height:1.5}
+.salary-note p{margin:5px 0 0}
+.check-note{margin:14px 0;padding:14px 16px;border:1px solid #f0c9b6;border-radius:12px;background:#fff2ec;color:#7e432d;font-size:13px;line-height:1.5}
+.check-note ul{margin:6px 0;padding-left:20px}.check-note .text-button{padding:0;text-decoration:underline;font-size:13px}
+.sars-ready{margin:0 0 15px;padding:18px 20px;border-radius:16px;border:2px solid #d99a7d;background:#fff6f1;color:#5b3424;font-size:14px;line-height:1.5}
+.sars-ready.ok{border-color:#9fd3b4;background:var(--mint-soft);color:var(--green)}
+.sars-ready.unknown{border-color:#ead9a4;background:#fdf7e1;color:#54481d}
+.sars-ready h2{margin:0 0 6px;font-size:18px}.sars-ready p{margin:6px 0}
+.sars-ready dl{display:flex;flex-wrap:wrap;gap:8px 28px;margin:10px 0}.sars-ready dt{font-size:12px}.sars-ready dd{margin:2px 0 0;font-size:19px;font-weight:850;font-variant-numeric:tabular-nums}
+.sars-ready .text-button{text-decoration:underline;font-size:inherit;padding:0}
+.tax-reminder .sars-ready{margin:14px 0 0;padding:14px}.tax-reminder .sars-ready h2{font-size:16px;margin:0 0 4px}

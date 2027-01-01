@@ -5,9 +5,11 @@ import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { businessIncomeAndFees, expenseTotals } from "@/lib/splitTransactions";
-import { useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { RateHint, TaxCalculator } from "@/components/TaxCalculator";
 import { ReserveJar } from "@/components/ReserveJar";
+import { SarsReady } from "@/components/SarsReady";
+import { incomeCheck } from "@/lib/incomeKind";
 import { countdown, deadlineText, longDate } from "@/components/TaxReminder";
 import { deadlines, inTaxYear, selectableTaxYears, TAX_TABLES, taxYearOf, taxYearRange, todayIso } from "@/lib/tax";
 
@@ -38,6 +40,7 @@ export function SarsPage() {
   const { income, fees } = businessIncomeAndFees(transactions);
   const expenses = expenseTotals(transactions).business;
   const profit = income - fees - expenses;
+  const check = incomeCheck(transactions);
   const otherYear = years.find((item) => item !== year && (query.data || []).some((tx) => inTaxYear(tx.date, item)));
   const range = taxYearRange(year);
   const table = TAX_TABLES[year];
@@ -64,12 +67,17 @@ export function SarsPage() {
             <Stat label={t("sars.expenses")} value={expenses + fees} />
             <Stat label={t("sars.profit")} value={profit} highlight />
           </section>
+          {(check.uncertain > 0 || check.suspected > 0) && <div className="check-note"><strong>{L("Kyk eers hierna, want dit verander jou belasting:", "Check this first, because it changes your tax:")}</strong><ul>
+            {check.uncertain > 0 && <li>{check.uncertain === 1 ? L("1 transaksie is as Onseker gemerk en tel nou nêrens nie.", "1 transaction is marked Uncertain and is not counted anywhere.") : L(`${check.uncertain} transaksies is as Onseker gemerk en tel nou nêrens nie.`, `${check.uncertain} transactions are marked Uncertain and are not counted anywhere.`)}</li>}
+            {check.suspected > 0 && <li>{check.suspected === 1 ? L("1 inkomste lyk soos 'n salaris, maar tel as besigheidsinkomste.", "1 income entry looks like a salary but counts as business income.") : L(`${check.suspected} inkomstes lyk soos 'n salaris, maar tel as besigheidsinkomste.`, `${check.suspected} income entries look like a salary but count as business income.`)}</li>}
+          </ul><Link to="/transaksies" className="text-button">{L("Maak dit reg by Transaksies", "Fix it under Transactions")}</Link></div>}
           <TaxCalculator key={`${id}-${year}`} business={activeBusiness} businessCount={businesses.length} year={year} today={today} transactions={transactions} income={income} costs={expenses + fees} profit={profit} />
           </>}
 
+          {view === "reserve" && <SarsReady business={activeBusiness} today={today} onOpenTax={() => { setPicked(taxYearOf(today)); setView("tax"); }} />}
           {view === "reserve" && <ReserveJar key={`${id}-${year}`} type="sars" business={activeBusiness} transactions={transactions} rows={reserves.data || []} loading={reserves.isLoading} error={reserves.error} counts={(date) => inTaxYear(date, year)} periodText={String(year)}
             onSavedDate={(date) => { const savedYear = taxYearOf(date); if (years.includes(savedYear)) setPicked(savedYear); }}
-            hint={<RateHint business={activeBusiness} year={year} today={today} transactions={transactions} profit={profit} L={L} onOpen={() => setView("tax")} />} />}
+            hint={<RateHint business={activeBusiness} year={year} today={today} transactions={transactions} L={L} onOpen={() => setView("tax")} />} />}
 
           {view === "dates" && <section className="panel">
             <h2>{L("Belangrike SARS-datums", "Important SARS dates")}</h2>

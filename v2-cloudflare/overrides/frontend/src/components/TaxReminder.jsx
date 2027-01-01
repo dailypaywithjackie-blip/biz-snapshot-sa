@@ -3,6 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { CalendarClock } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/LanguageContext";
+import { useBusinesses } from "@/lib/BusinessContext";
+import { SarsReady } from "@/components/SarsReady";
 import { deadlines, todayIso } from "@/lib/tax";
 
 const KEY = "bizSnapshotV2.taxReminders";
@@ -39,6 +41,7 @@ export function countdown(days, language) {
 export function TaxReminder() {
   const { user } = useAuth();
   const { language } = useLanguage();
+  const { activeBusiness } = useBusinesses();
   const navigate = useNavigate();
   const [, redraw] = useState(0);
   const en = language === "en";
@@ -70,6 +73,7 @@ export function TaxReminder() {
         <h2 id="tax-reminder-title">{title}</h2>
         <p className="tax-reminder-date"><strong>{longDate(item.date, language)}</strong><span>{countdown(item.daysLeft, language)}</span></p>
         <p>{item.daysLeft < 0 ? (en ? "If you have not done this yet, do it as soon as possible. Penalties and interest may apply." : "As jy dit nog nie gedoen het nie, doen dit so gou moontlik. Boetes en rente kan geld.") : body}</p>
+        {activeBusiness && item.daysLeft >= 0 && (item.type === "first" || item.type === "second") && <SarsReady business={activeBusiness} today={today} quiet />}
         <div className="tax-reminder-actions">
           <button className="primary-button" type="button" autoFocus onClick={() => { snooze(); navigate({ to: "/sars", search: { year: item.year } }); }}>{en ? "Show my figures" : "Wys my syfers"}</button>
           <button className="secondary-button" type="button" onClick={snooze}>{en ? "Remind me later" : "Herinner my later"}</button>

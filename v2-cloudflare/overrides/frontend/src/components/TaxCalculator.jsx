@@ -4,7 +4,9 @@ import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency } from "@/lib/format";
 import { transactionParts } from "@/lib/splitTransactions";
-import { calculateTax, projectProfit, provisionalDates, TAX_TABLES, taxYearOf, taxYearRange } from "@/lib/tax";
+import { incomeCheck } from "@/lib/incomeKind";
+import { yearEstimate } from "@/lib/taxEstimate";
+import { calculateTax, projectProfit, provisionalDates, TAX_TABLES, taxYearRange } from "@/lib/tax";
 import { longDate } from "@/components/TaxReminder";
 
 const EMPTY = { age: "under65", salary: "", paye: "", other: "", retirement: "", medicalPeople: "", medicalMonths: "12", firstPaid: "", secondPaid: "", expectedProfit: "" };
@@ -46,6 +48,7 @@ export function TaxCalculator({ business, businessCount, year, today, transactio
   const yearProfit = finished ? profit : typed ? Number(form.expectedProfit) || 0 : projection.value;
   const result = calculateTax({ ...form, year, profit: yearProfit });
   const dates = provisionalDates(year);
+  const check = useMemo(() => incomeCheck(transactions), [transactions]);
   const categories = useMemo(() => {
     const totals = new Map();
     for (const tx of transactions) {
@@ -81,6 +84,8 @@ export function TaxCalculator({ business, businessCount, year, today, transactio
       <h2>{L("Jou belastingbesonderhede", "Your tax details")}</h2>
       <p className="muted">{L(`Vul bedrae in vir die hele belastingjaar ${year}, nie per maand nie. Los leeg wat nie op jou van toepassing is nie.`, `Enter amounts for the whole ${year} tax year, not per month. Leave blank what does not apply to you.`)}</p>
       {saved.error && <p className="error-note">{saved.error.message}</p>}
+      <div className="salary-note"><strong>{L("Werk jy ook vir 'n salaris?", "Do you also earn a salary?")}</strong><p>{L("Tik jou bruto salaris net hier in. Het jy jou salaris ook by Transaksies of met 'n bankstaat ingevoer? Merk dit daar as Salaris, anders word dit twee keer belas.", "Enter your gross salary only here. Did you also add your salary under Transactions or with a bank statement? Mark it there as Salary, otherwise it is taxed twice.")}</p>
+        {check.salaryIn > 0 && <p>{L(`${formatCurrency(check.salaryIn)} is by Transaksies as salaris gemerk. Dit tel nie as wins nie.`, `${formatCurrency(check.salaryIn)} is marked as salary under Transactions. It does not count as profit.`)}{!(Number(form.salary) > 0) && <> <strong>{L("Vul jou bruto salaris en PAYE hieronder in.", "Enter your gross salary and PAYE below.")}</strong></>}</p>}</div>
       <form className="form-grid tax-form" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
         <label>{L("Ouderdom aan die einde van Februarie", "Age at the end of February")}<select value={form.age} onChange={set("age")}><option value="under65">{L("Jonger as 65", "Under 65")}</option><option value="age65">{L("65 tot 74", "65 to 74")}</option><option value="age75">{L("75 en ouer", "75 and older")}</option></select></label>
         {money("salary", "Bruto jaarlikse salaris (R)", "Gross annual salary (R)", "Vóór aftrekkings. Gebruik jou IRP5 of tel jou betaalstrokies op.", "Before deductions. Use your IRP5 or add up your payslips.")}
@@ -139,7 +144,7 @@ export function TaxCalculator({ business, businessCount, year, today, transactio
 function Step({ label, value, strong }) { return <div className={strong ? "record-row tax-strong" : "record-row"}><div>{label}</div><b>{formatCurrency(value)}</b></div>; }
 
 // Helps her choose a percentage: what her own tax estimate comes to as a share of the profit. She still decides.
-export function RateHint({ business, year, today, transactions, profit, L, onOpen }) {
+export function RateHint({ business, year, today, transactions, L, onOpen }) {
   const saved = useQuery({
     queryKey: ["tax-profile", business.id, year],
     queryFn: async () => (await base44.entities.AppSetting.filter({ business_id: business.id, setting_key: `tax_profile_${year}` }))[0] || null,
@@ -149,12 +154,8 @@ export function RateHint({ business, year, today, transactions, profit, L, onOpe
   if (!saved.data) return <p className="notice">{L("Nie seker watter % om te kies nie? Vul eers jou besonderhede in en stoor dit by", "Not sure which % to choose? First enter and save your details under")} {link}.</p>;
   let form = EMPTY;
   try { form = { ...EMPTY, ...JSON.parse(saved.data.setting_value) }; } catch { return null; }
-  const finished = today > taxYearRange(year).to;
-  const firstDate = transactions.map((x) => String(x.date || "").slice(0, 10)).filter(Boolean).sort()[0];
-  const typed = String(form.expectedProfit).trim() !== "";
-  const yearProfit = finished ? profit : typed ? Number(form.expectedProfit) || 0 : projectProfit({ profit, firstDate, today, year }).value;
+  const { yearProfit, result } = yearEstimate({ form, year, today, transactions });
   if (yearProfit <= 0) return null;
-  const result = calculateTax({ ...form, year, profit: yearProfit });
   const share = Math.ceil((Math.max(0, result.tax - result.payePaid) / yearProfit) * 1000) / 10;
   return <p className="notice"><strong>{L(`Ter inligting: jou geraamde belasting is omtrent ${String(share).replace(".", ",")}% van jou wins.`, `For information: your estimated tax is about ${share}% of your profit.`)}</strong> {L("Dit kom van jou besonderhede by", "This comes from your details under")} {link}. {L("Jy kies self hoeveel jy wegsit.", "You choose how much to set aside.")}</p>;
 }
