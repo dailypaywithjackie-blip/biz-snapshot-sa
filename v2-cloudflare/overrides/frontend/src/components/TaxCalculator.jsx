@@ -137,3 +137,24 @@ export function TaxCalculator({ business, businessCount, year, today, transactio
   </>;
 }
 function Step({ label, value, strong }) { return <div className={strong ? "record-row tax-strong" : "record-row"}><div>{label}</div><b>{formatCurrency(value)}</b></div>; }
+
+// Helps her choose a percentage: what her own tax estimate comes to as a share of the profit. She still decides.
+export function RateHint({ business, year, today, transactions, profit, L, onOpen }) {
+  const saved = useQuery({
+    queryKey: ["tax-profile", business.id, year],
+    queryFn: async () => (await base44.entities.AppSetting.filter({ business_id: business.id, setting_key: `tax_profile_${year}` }))[0] || null,
+  });
+  if (!TAX_TABLES[year] || (business.currency && business.currency !== "ZAR") || saved.isLoading) return null;
+  const link = <button type="button" className="text-button" onClick={onOpen}>{L("My belasting", "My tax")}</button>;
+  if (!saved.data) return <p className="notice">{L("Nie seker watter % om te kies nie? Vul eers jou besonderhede in en stoor dit by", "Not sure which % to choose? First enter and save your details under")} {link}.</p>;
+  let form = EMPTY;
+  try { form = { ...EMPTY, ...JSON.parse(saved.data.setting_value) }; } catch { return null; }
+  const finished = today > taxYearRange(year).to;
+  const firstDate = transactions.map((x) => String(x.date || "").slice(0, 10)).filter(Boolean).sort()[0];
+  const typed = String(form.expectedProfit).trim() !== "";
+  const yearProfit = finished ? profit : typed ? Number(form.expectedProfit) || 0 : projectProfit({ profit, firstDate, today, year }).value;
+  if (yearProfit <= 0) return null;
+  const result = calculateTax({ ...form, year, profit: yearProfit });
+  const share = Math.ceil((Math.max(0, result.tax - result.payePaid) / yearProfit) * 1000) / 10;
+  return <p className="notice"><strong>{L(`Ter inligting: jou geraamde belasting is omtrent ${String(share).replace(".", ",")}% van jou wins.`, `For information: your estimated tax is about ${share}% of your profit.`)}</strong> {L("Dit kom van jou besonderhede by", "This comes from your details under")} {link}. {L("Jy kies self hoeveel jy wegsit.", "You choose how much to set aside.")}</p>;
+}

@@ -96,3 +96,16 @@
 .tax-steps+h3,.tax-answer+h3{margin-top:20px}
 @media(max-width:580px){.stats-grid.tax-totals{grid-template-columns:1fr}}
 .reserve-history{margin-top:24px}.tax-empty{margin-top:12px}.tax-empty .text-button{text-decoration:underline;font-size:12px}
+
+/* Savings pots: SARS and tithe */
+.jar-rate{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:16px 0 10px}
+.jar-rate label{display:grid;gap:7px;font-size:13px;font-weight:750;color:#26352c}
+.jar-rate label span{display:flex;align-items:center;gap:8px;font-size:18px}
+.jar-rate input{width:110px;min-height:44px;border:1px solid var(--line);border-radius:11px;padding:8px 12px;font-size:18px;font-weight:800;background:#fff;color:#26352c}
+.jar-rate button{min-height:44px}
+.jar-balance{display:grid;gap:4px;margin:16px 0;padding:18px;border-radius:16px;background:var(--green);color:#fff}
+.jar-balance small{font-size:13px;font-weight:700}.jar-balance strong{font-size:30px;font-variant-numeric:tabular-nums}
+.jar-next{margin:14px 0 0;padding:13px 15px;border-radius:12px;background:#fff2ec;color:#7e432d;font-size:14px}
+.jar-next.ok{background:var(--mint-soft);color:var(--green)}
+.jar-in{color:var(--green);white-space:nowrap}.jar-out{color:#8e4f37;white-space:nowrap}
+.jar-months table{min-width:0}.jar-months td,.jar-months th{white-space:nowrap}
