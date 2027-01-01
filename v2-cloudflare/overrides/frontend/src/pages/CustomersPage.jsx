@@ -6,9 +6,12 @@ import { useLanguage } from "@/lib/LanguageContext";
 import { appText } from "@/lib/words";
 import { formatCurrency } from "@/lib/format";
 import { readPriceList, readSetting, writeSetting } from "@/lib/settingsStore";
+import { invoicePdf } from "@/lib/invoicePdf";
+import { saveFile } from "@/lib/xlsx";
 import { daysBetween, todayIso } from "@/lib/tax";
 
 const NEW = "__new__";
+const HELP_SEEN = "bizSnapshotV2.sendHelpSeen";
 const plusDays = (days) => { const date = new Date(); date.setDate(date.getDate() + days); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; };
 const blankItem = () => ({ description: "", quantity: 1, unit_price: "" });
 const blankClient = () => ({ name: "", phone: "", email: "", notes: "" });
@@ -168,13 +171,49 @@ export function CustomersPage() {
 
 // The invoice as the client sees it. Printing or "Save as PDF" prints only this sheet.
 function InvoiceSheet({ invoice, business, person, mine, paid, day, L, onClose }) {
+  const [done, setDone] = useState("");
+  const [helpOpen] = useState(() => { try { return localStorage.getItem(HELP_SEEN) !== "yes"; } catch { return true; } });
   const items = invoice.items?.length ? invoice.items : [{ description: invoice.description || L("Dienste", "Services"), quantity: 1, unit_price: invoice.total }];
   const left = Math.max(0, cents(invoice.total) - cents(paid)) / 100;
   const phone = String(person?.phone || "").replace(/\D/g, "").replace(/^0(?=\d{9}$)/, "27");
   const message = [`${L("Hallo", "Hi")} ${invoice.customer_name},`, "", `${L("Hier is jou faktuur van", "Here is your invoice from")} ${business.name}.`, `${L("Faktuur", "Invoice")}: ${invoice.number}`, `${L("Bedrag", "Amount")}: ${formatCurrency(left || invoice.total)}`, invoice.due_date ? `${L("Betaal asseblief voor", "Please pay by")} ${day(invoice.due_date)}` : "", mine.bank ? `\n${mine.bank}` : "", "", L("Dankie!", "Thank you!")].filter((line, i, list) => line !== "" || list[i - 1] !== "").join("\n");
+  const say = (key) => setDone(key);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(message); say("copied"); }
+    catch { say("copy-self"); } // Some browsers block copying; then she can select the text herself.
+  };
+  const makeFile = () => new File([invoicePdf({
+    title: L("FAKTUUR", "INVOICE"), number: invoice.number, business: business.name, contact: mine.contact,
+    toLabel: L("Aan", "To"), to: invoice.customer_name, toContact: person ? [person.phone, person.email].filter(Boolean).join("\n") : "",
+    dateLabel: L("Datum", "Date"), date: day(invoice.issue_date), dueLabel: L("Betaal voor", "Pay by"), due: day(invoice.due_date),
+    heads: [L("Beskrywing", "Description"), L("Hoeveel", "Quantity"), L("Prys elk", "Price each"), L("Bedrag", "Amount")],
+    items: items.map((item) => [item.description, String(Number(item.quantity)), formatCurrency(item.unit_price), formatCurrency(sumOf([item]))]),
+    sums: [[L("Totaal", "Total"), formatCurrency(invoice.total)], ...(paid > 0 ? [[L("Reeds betaal", "Already paid"), formatCurrency(paid)]] : []), [left > 0 ? L("Nog te betaal", "Still to pay") : L("Ten volle betaal", "Paid in full"), formatCurrency(left)]],
+    bankLabel: L("Betaal hier", "Pay here"), bank: mine.bank && left > 0 ? `${mine.bank}\n${L("Verwysing", "Reference")}: ${invoice.number}` : "", notes: invoice.notes,
+  })], `${L("Faktuur", "Invoice")}-${String(invoice.number).replace(/[^a-zA-Z0-9_-]+/g, "-")}.pdf`, { type: "application/pdf" });
+  const sendPdf = async () => {
+    const file = makeFile(), pack = { files: [file], title: file.name, text: message };
+    if (navigator.canShare?.(pack)) {
+      try { await navigator.share(pack); return; } catch (problem) { if (problem?.name === "AbortError") return; }
+    }
+    // This device cannot pass a file to another app, so save it and explain the last step.
+    saveFile(file, file.name); say("attach");
+  };
+  const savePdf = () => { const file = makeFile(); saveFile(file, file.name); say("saved"); };
+  const closeHelp = (event) => { if (!event.currentTarget.open) { try { localStorage.setItem(HELP_SEEN, "yes"); } catch { /* It simply opens again next time. */ } } };
   return <div className="modal-backdrop invoice-view"><section className="modal-card invoice-card" role="dialog" aria-modal="true" aria-label={`${L("Faktuur", "Invoice")} ${invoice.number}`}>
-    <div className="invoice-tools no-print"><button type="button" className="primary-button" onClick={() => window.print()}>{L("Druk of stoor as PDF", "Print or save as PDF")}</button><a className="secondary-button" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length >= 10 ? phone : ""}?text=${encodeURIComponent(message)}`}>WhatsApp</a><a className="secondary-button" href={`mailto:${encodeURIComponent(person?.email || "")}?subject=${encodeURIComponent(`${L("Faktuur", "Invoice")} ${invoice.number} - ${business.name}`)}&body=${encodeURIComponent(message)}`}>{L("E-pos", "Email")}</a><button type="button" className="secondary-button" onClick={onClose}>{L("Maak toe", "Close")}</button></div>
-    <p className="micro-note no-print">{L("WhatsApp en e-pos maak 'n klaar geskrewe boodskap oop. Wil jy die faktuur self aanheg? Stoor dit eers as PDF.", "WhatsApp and email open a ready-made message. Want to attach the invoice itself? Save it as a PDF first.")}</p>
+    <div className="invoice-tools no-print"><button type="button" className="primary-button" onClick={sendPdf}>{L("Stuur faktuur (PDF)", "Send invoice (PDF)")}</button><button type="button" className="secondary-button" onClick={savePdf}>{L("Stoor PDF", "Save PDF")}</button><button type="button" className="secondary-button" onClick={() => window.print()}>{L("Druk", "Print")}</button><button type="button" className="secondary-button" onClick={onClose}>{L("Maak toe", "Close")}</button></div>
+    {done === "attach" && <p className="notice no-print" role="status"><strong>{L("Die PDF is op hierdie toestel gestoor.", "The PDF is saved on this device.")}</strong> {L("Druk nou WhatsApp of E-pos hieronder. Heg dan die PDF aan met die skuifspeld of + voor jy stuur. Jy kry dit by jou aflaaie (Downloads).", "Now press WhatsApp or Email below. Then attach the PDF with the paper clip or + before you send. You will find it in your Downloads.")}</p>}
+    {done === "saved" && <p className="notice no-print" role="status">{L("Die PDF is gestoor. Jy kry dit by jou aflaaie (Downloads).", "The PDF is saved. You will find it in your Downloads.")}</p>}
+    <div className="invoice-tools message no-print"><span>{L("Net 'n boodskap, sonder die PDF:", "Only a message, without the PDF:")}</span><a className="secondary-button" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length >= 10 ? phone : ""}?text=${encodeURIComponent(message)}`}>WhatsApp</a><a className="secondary-button" href={`mailto:${encodeURIComponent(person?.email || "")}?subject=${encodeURIComponent(`${L("Faktuur", "Invoice")} ${invoice.number} - ${business.name}`)}&body=${encodeURIComponent(message)}`}>{L("E-pos", "Email")}</a><button type="button" className="secondary-button" onClick={copy}>{L("Kopieer boodskap", "Copy message")}</button></div>
+    {done === "copied" && <p className="notice no-print" role="status">{L("Gekopieer. Plak dit nou waar jy wil, byvoorbeeld in Gmail.", "Copied. Now paste it where you want, for example in Gmail.")}</p>}
+    {done === "copy-self" && <label className="copy-self no-print">{L("Jou blaaier laat nie toe dat die app self kopieer nie. Kies die teks hieronder en kopieer dit.", "Your browser does not let the app copy. Select the text below and copy it.")}<textarea readOnly rows="8" value={message} onFocus={(event) => event.target.select()} /></label>}
+    <details className="tax-help send-help no-print" open={helpOpen || undefined} onToggle={closeHelp}><summary>{L("Van watter WhatsApp of e-pos gaan dit?", "Which WhatsApp or email does it go from?")}</summary>
+      <p>{L("Dit gaan van jou eie WhatsApp of e-pos op hierdie toestel. Die app stuur niks self nie. Jy druk altyd self Stuur.", "It goes from your own WhatsApp or email on this device. The app never sends anything by itself. You always press Send yourself.")}</p>
+      <ul><li><strong>WhatsApp:</strong> {L("Maak WhatsApp se instellings oop en kyk of dit jou besigheid se nommer is. Het jy ook WhatsApp Business, maak seker jy kies die regte een.", "Open the WhatsApp settings and check that it is your business number. If you also have WhatsApp Business, make sure you choose the right one.")}</li>
+        <li><strong>{L("Op 'n rekenaar", "On a computer")}:</strong> {L("WhatsApp gebruik die foon wat jy daaraan gekoppel het.", "WhatsApp uses the phone you linked to it.")}</li>
+        <li><strong>{L("E-pos", "Email")}:</strong> {L("Kyk na die Van-adres bo-aan voor jy stuur. Is dit die verkeerde een, verander dit daar.", "Check the From address at the top before you send. If it is the wrong one, change it there.")}</li>
+        <li><strong>{L("Die klant", "The client")}:</strong> {L("By Stuur faktuur (PDF) kies jy self die klant. Kyk altyd of die regte naam bo-aan staan.", "With Send invoice (PDF) you choose the client yourself. Always check that the right name is at the top.")}</li></ul></details>
     <div className="invoice-sheet"><header><div><h2>{business.name}</h2>{mine.contact && <p>{mine.contact}</p>}</div><div><strong>{L("FAKTUUR", "INVOICE")}</strong><span>{invoice.number}</span></div></header>
       <div className="invoice-meta"><div><small>{L("Aan", "To")}</small><strong>{invoice.customer_name}</strong>{person && <span>{[person.phone, person.email].filter(Boolean).join(" · ")}</span>}</div><div><small>{L("Datum", "Date")}</small><strong>{day(invoice.issue_date)}</strong></div>{invoice.due_date && <div><small>{L("Betaal voor", "Pay by")}</small><strong>{day(invoice.due_date)}</strong></div>}</div>
       <table><thead><tr><th>{L("Beskrywing", "Description")}</th><th>{L("Hoeveel", "Quantity")}</th><th>{L("Prys elk", "Price each")}</th><th>{L("Bedrag", "Amount")}</th></tr></thead><tbody>{items.map((item, index) => <tr key={index}><td>{item.description}</td><td>{Number(item.quantity)}</td><td>{formatCurrency(item.unit_price)}</td><td>{formatCurrency(sumOf([item]))}</td></tr>)}</tbody></table>
