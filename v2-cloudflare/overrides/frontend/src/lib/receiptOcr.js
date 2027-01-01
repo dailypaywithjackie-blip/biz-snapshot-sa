@@ -1,3 +1,5 @@
+import { chosenLanguage } from "@/lib/serverText";
+const say = (af, en) => (chosenLanguage() === "en" ? en : af);
 import { parseAmount } from "@/lib/bankImport";
 
 // Browser-side OCR helper. Receipt pixels are processed in the browser by Tesseract.js.
@@ -18,10 +20,10 @@ function loadTesseract() {
         if (window.Tesseract && typeof window.Tesseract.createWorker === "function") {
           resolve(window.Tesseract);
         } else {
-          reject(new Error("Tesseract.js het gelaai, maar createWorker ontbreek."));
+          reject(new Error(say("Die app kon nie begin om strokies te lees nie. Herlaai die bladsy en probeer weer.", "The app could not start reading receipts. Reload the page and try again.")));
         }
       };
-      script.onerror = () => reject(new Error("Tesseract.js kon nie vanaf die CDN gelaai word nie. Kontroleer jou internetverbinding en probeer weer."));
+      script.onerror = () => reject(new Error(say("Die strokieleser kon nie laai nie. Kyk of jou internet werk en probeer weer.", "The receipt reader could not load. Check your internet connection and try again.")));
       document.head.appendChild(script);
     });
   }
@@ -30,11 +32,11 @@ function loadTesseract() {
 
 export async function readReceiptImage(file, onProgress = () => {}) {
   if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) {
-    throw new Error("OCR ondersteun tans JPG-, PNG- en WEBP-beelde. Tik PDF-strokies se besonderhede handmatig in.");
+    throw new Error(say("Die app kan JPG-, PNG- en WEBP-foto's lees. Tik PDF-strokies self in.", "The app can read JPG, PNG and WEBP photos. Enter PDF receipts yourself."));
   }
   const Tesseract = await loadTesseract();
   if (typeof Tesseract.recognize !== "function") {
-    throw new Error("Die OCR-program het nie korrek gelaai nie. Herlaai die bladsy en probeer weer.");
+    throw new Error(say("Die strokieleser het nie reg gelaai nie. Herlaai die bladsy en probeer weer.", "The receipt reader did not load properly. Reload the page and try again."));
   }
 
   // Use the supported one-shot API. It manages its worker internally and avoids

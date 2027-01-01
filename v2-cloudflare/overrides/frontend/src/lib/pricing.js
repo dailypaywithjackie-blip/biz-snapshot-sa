@@ -6,6 +6,7 @@ export const TRADES = {
   nails: { af: "Naels", en: "Nails", name: ["Gel-stel", "Gel set"], items: [["Gel", "Gel"], ["Primer en top coat", "Primer and top coat"], ["Tips of vorms", "Tips or forms"], ["Vyle en handskoene", "Files and gloves"]] },
   lashes: { af: "Wimpers", en: "Lashes", name: ["Klassieke stel", "Classic set"], items: [["Wimpers", "Lashes"], ["Lash-lym", "Lash glue"], ["Eye pads en tape", "Eye pads and tape"], ["Borseltjies", "Brushes"]] },
   hair: { af: "Hare / salon", en: "Hair / salon", name: ["Kleur en sny", "Colour and cut"], items: [["Kleur", "Colour"], ["Developer", "Developer"], ["Sjampoe en behandeling", "Shampoo and treatment"]] },
+  sewing: { af: "Naaldwerk / borduurwerk", en: "Sewing / embroidery", name: ["Geborduurde hemp", "Embroidered shirt"], items: [["Materiaal of kledingstuk", "Fabric or garment"], ["Garing", "Thread"], ["Borduur-rugsteun", "Embroidery backing"], ["Ritse en knope", "Zips and buttons"], ["Ontwerp van die patroon", "Design of the pattern"]] },
   mechanic: { af: "Werktuigkundige", en: "Mechanic", name: ["Diens", "Service"], items: [["Olie", "Oil"], ["Filters", "Filters"], ["Onderdele", "Parts"], ["Skoonmaakmiddels", "Cleaning products"]] },
   electrician: { af: "Elektrisiën", en: "Electrician", name: ["Kragprop insit", "Install a plug point"], items: [["Kabel", "Cable"], ["Prop of skakelaar", "Plug or switch"], ["Klein onderdele", "Small parts"]] },
   other: { af: "Iets anders", en: "Something else", name: ["", ""], items: [["", ""]] },

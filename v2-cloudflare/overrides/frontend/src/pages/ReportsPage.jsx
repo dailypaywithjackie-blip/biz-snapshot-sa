@@ -10,6 +10,7 @@ import { formatCurrency } from "@/lib/format";
 import { ageing, BUCKETS, categoryName, FEES, statement, yearMonths } from "@/lib/statement";
 import { classifiedAmount, transactionParts } from "@/lib/splitTransactions";
 import { inTaxYear, taxYearRange, todayIso } from "@/lib/tax";
+import { appText } from "@/lib/words";
 import { bookkeeperZip, reportWorkbook } from "@/lib/reportFiles";
 import { saveFile } from "@/lib/xlsx";
 
@@ -70,7 +71,7 @@ export function ReportsPage() {
   const run = (name, job) => async () => { setBusy(name); setProblem(""); try { await job(); } catch (issue) { setProblem(issue.message); } finally { setBusy(""); } };
   const workbook = () => reportWorkbook({ en, business: activeBusiness.name, year, range, months, perMonth, transactions, accounts: accountsQ.data || [], owedToMe, iOwe, today });
   const excel = run("excel", async () => saveFile(workbook(), `Biz-Snapshot-${slug}-${year}.xlsx`));
-  const zip = run("zip", async () => saveFile(await bookkeeperZip({ business: activeBusiness, year, range, months, perMonth, transactions, accounts: accountsQ.data || [], workbook: workbook() }), `Biz-Snapshot-${slug}-${L("boekhouer", "bookkeeper")}-${year}.zip`));
+  const zip = run("zip", async () => saveFile(await bookkeeperZip({ en, business: activeBusiness, year, range, months, perMonth, transactions, accounts: accountsQ.data || [], workbook: workbook() }), `Biz-Snapshot-${slug}-${L("boekhouer", "bookkeeper")}-${year}.zip`));
   const tabs = [["money", L("My geld", "My money")], ["tome", L("Wie skuld my?", "Who owes me?")], ["byme", L("Wie skuld ek?", "Who do I owe?")], ["files", L("Vir my boekhouer", "For my bookkeeper")]];
   const printTitle = view === "money" ? (whole ? `${yearTitle}` : withYear(month)) : `${tabs.find(([key]) => key === view)[1]} · ${day(today)}`;
 
@@ -136,7 +137,7 @@ function Lines({ title, part, one, total, whole, sum, sumText, en, L, empty }) {
     {rows.map((row) => {
       const items = (whole ? row : shown.get(row.key))?.items || [];
       return <Fragment key={row.key}><tr className="line"><td><button type="button" aria-expanded={open === row.key} onClick={() => setOpen(open === row.key ? "" : row.key)}>{name(row.key)}</button></td>{!whole && <td>{formatCurrency(shown.get(row.key)?.amount || 0)}</td>}<td>{formatCurrency(row.amount)}</td></tr>
-        {open === row.key && <tr className="detail"><td colSpan={whole ? 2 : 3}>{!items.length ? <span>{L("Niks in hierdie maand nie.", "Nothing in this month.")}</span> : <ul>{[...items].sort((a, b) => String(b.tx.date).localeCompare(String(a.tx.date))).map((item, i) => <li key={i}><span>{String(item.tx.date).slice(0, 10)}</span><span>{item.tx.description || item.tx.party}{item.tx.party && item.tx.party !== item.tx.description ? ` · ${item.tx.party}` : ""}</span><b>{formatCurrency(item.amount)}</b></li>)}</ul>}</td></tr>}</Fragment>;
+        {open === row.key && <tr className="detail"><td colSpan={whole ? 2 : 3}>{!items.length ? <span>{L("Niks in hierdie maand nie.", "Nothing in this month.")}</span> : <ul>{[...items].sort((a, b) => String(b.tx.date).localeCompare(String(a.tx.date))).map((item, i) => <li key={i}><span>{String(item.tx.date).slice(0, 10)}</span><span>{appText(item.tx.description || item.tx.party, en)}{item.tx.party && item.tx.party !== item.tx.description ? ` · ${item.tx.party}` : ""}</span><b>{formatCurrency(item.amount)}</b></li>)}</ul>}</td></tr>}</Fragment>;
     })}
     <tr className="sum"><th>{sumText}</th>{!whole && <td>{formatCurrency(one[sum])}</td>}<td>{formatCurrency(total[sum])}</td></tr></tbody>;
 }

@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
+import { CategoryInput } from "@/components/CategoryInput";
+import { accountType, appText, EXPENSE, INCOME } from "@/lib/words";
 import { formatCurrency } from "@/lib/format";
 import { checkDuplicates, parseAmount, parseDate, willImport, withFingerprints } from "@/lib/bankImport";
 import { applyKind, incomeKinds, kindOf, looksLikeSalary } from "@/lib/incomeKind";
@@ -96,7 +98,7 @@ export function BankImportPage() {
   return <main className="page-wrap">
     <header className="page-heading"><div><p className="eyebrow">{en ? "BANK STATEMENT" : "BANKSTAAT"}</p><h1>{en ? "Import bank statement" : "Bankstaat invoer"}</h1><p className="muted">{en ? "Upload a CSV, review the transactions and prevent duplicate imports." : "Laai 'n CSV op. Kontroleer die transaksies en voorkom duplikaat-invoer."}</p></div></header>
     <section className="panel">
-      <label>{en ? "Bank account" : "Bankrekening"}<select required value={selectedAccount} onChange={(event) => setAccountId(event.target.value)}>{(accounts.data || []).map((account) => <option key={account.id} value={account.id}>{account.name} · {account.bank_name || account.type}</option>)}</select></label>
+      <label>{en ? "Bank account" : "Bankrekening"}<select required value={selectedAccount} onChange={(event) => setAccountId(event.target.value)}>{(accounts.data || []).map((account) => <option key={account.id} value={account.id}>{appText(account.name, en)} · {account.bank_name || accountType(account.type, en)}</option>)}</select></label>
       {!accounts.isLoading && !accounts.data?.length && <p className="error-note">{en ? "Add a bank account before importing a statement." : "Voeg eers 'n bankrekening by voor jy 'n bankstaat invoer."}</p>}
       <p className="salary-note"><strong>{en ? "Do you have a separate account for your side hustle?" : "Het jy 'n aparte rekening vir jou besigheid of ekstra werk?"}</strong> {en ? "Import only that account's statement. Leave your salary account out." : "Voer net daardie rekening se bankstaat in. Los jou salarisrekening uit."}</p>
       <label className="upload-box">{en ? "Choose CSV bank statement" : "Kies CSV-bankstaat"}<input type="file" accept=".csv,text/csv" onChange={(event) => event.target.files?.[0] && loadFile(event.target.files[0])} /></label>
@@ -117,10 +119,10 @@ export function BankImportPage() {
         <tbody>{checked.map((row, index) => <tr key={index} className={row.status === "new" ? "" : "duplicate-row"}>
           <td><input type="checkbox" aria-label={`${en ? "Import" : "Voer in"}: ${row.description}`} checked={willImport(row)} disabled={row.status === "duplicate"} onChange={(event) => setRows((items) => items.map((item, i) => i === index ? { ...item, selected: event.target.checked } : item))} />
             {row.status === "duplicate" && <small>{en ? "Already in the app" : "Reeds in die app"}</small>}
-            {row.status === "possible" && <small>{en ? "Duplicate? Already recorded:" : "Duplikaat? Reeds aangeteken:"} {String(row.match.date).slice(0, 10)} · {row.match.description || row.match.party}</small>}
+            {row.status === "possible" && <small>{en ? "Duplicate? Already recorded:" : "Duplikaat? Reeds aangeteken:"} {String(row.match.date).slice(0, 10)} · {appText(row.match.description || row.match.party, en)}</small>}
             {row.status === "new" && row.repeated && <small>{en ? "Same amount twice on this day" : "Dieselfde bedrag twee keer op dié dag"}</small>}</td>
           <td>{row.date}</td><td>{row.description}</td><td>{formatCurrency(row.amount)}</td><td>{row.direction === "in" ? (en ? "Money In" : "Geld In") : (en ? "Expense" : "Uitgawe")}</td>
-          <td><input className="table-input" value={row.category} onChange={(event) => setRows((items) => items.map((item, i) => i === index ? { ...item, category: event.target.value } : item))} /></td>
+          <td><CategoryInput className="table-input" value={row.category} options={row.direction === "in" ? INCOME : EXPENSE} en={en} onChange={(value) => setRows((items) => items.map((item, i) => i === index ? { ...item, category: value } : item))} /></td>
           <td>{row.direction === "out" ? <select className="table-input" value={row.expense_type} onChange={(event) => setRows((items) => items.map((item, i) => i === index ? { ...item, expense_type: event.target.value } : item))}>
             <option value="business">{en ? "Business" : "Besigheid"}</option><option value="personal">{en ? "Personal" : "Persoonlik"}</option><option value="sars">SARS</option><option value="giving">{en ? "Tithe / Giving" : "Tiende / Gee"}</option><option value="uncertain">{en ? "Uncertain" : "Onseker"}</option>
           </select> : <select className="table-input" value={kindOf(row)} onChange={(event) => setRows((items) => items.map((item, i) => i === index ? { ...item, ...applyKind(event.target.value, item.category) } : item))}>{incomeKinds(en).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}</td>

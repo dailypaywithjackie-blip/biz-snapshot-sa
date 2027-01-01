@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/LanguageContext";
+import { appText } from "@/lib/words";
 import { formatCurrency } from "@/lib/format";
 import { todayIso } from "@/lib/tax";
 
@@ -104,7 +105,7 @@ export function SupplierBills({ business, suppliers, chosenSupplier }) {
       {payingRow && <div className="panel-sub" ref={payForm}><h3>{L("Betaling", "Payment")}: {names.get(payingRow.supplier_id)} · {payingRow.bill_number}</h3><form className="form-grid tax-form" onSubmit={(event) => { event.preventDefault(); payBill.mutate(); }}>
         <label>{L("Bedrag (R)", "Amount (R)")}<input required type="number" inputMode="decimal" min="0.01" step="0.01" value={payment.amount} onChange={setP("amount")} /></label>
         <label>{L("Datum betaal", "Date paid")}<input required type="date" value={payment.date} onChange={setP("date")} /></label>
-        <label>{L("Betaal uit rekening", "Paid from account")}<select required value={payment.account_id} onChange={setP("account_id")}><option value="">{L("Kies rekening", "Choose account")}</option>{(accounts.data || []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}<option value={OWN_ACCOUNT}>{L("My eie rekening (bv. salarisrekening)", "My own account (e.g. salary account)")}</option></select></label>
+        <label>{L("Betaal uit rekening", "Paid from account")}<select required value={payment.account_id} onChange={setP("account_id")}><option value="">{L("Kies rekening", "Choose account")}</option>{(accounts.data || []).map((row) => <option key={row.id} value={row.id}>{appText(row.name, en)}</option>)}<option value={OWN_ACCOUNT}>{L("My eie rekening (bv. salarisrekening)", "My own account (e.g. salary account)")}</option></select></label>
         <label>{L("Verwysing", "Reference")}<input value={payment.reference} onChange={setP("reference")} /></label>
         <div className="form-actions"><button className="primary-button" disabled={payBill.isPending}>{payBill.isPending ? L("Stoor…", "Saving…") : L("Stoor betaling", "Save payment")}</button><button type="button" className="secondary-button" onClick={() => setPaying("")}>{L("Kanselleer", "Cancel")}</button></div>
       </form>

@@ -1,3 +1,4 @@
+import { serverText } from "@/lib/serverText";
 export const AUTH_API_BASE = "https://biz-snapshot-v2-auth.dailypaywithjackie.workers.dev";
 export const DATA_API_BASE = "https://biz-snapshot-v2-api.dailypaywithjackie.workers.dev";
 
@@ -37,18 +38,18 @@ async function request(base, path, { method = "GET", body, token = "", headers =
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new Error("Could not connect to Biz Snapshot. Check your internet connection and try again.");
+    throw new Error(serverText("Could not connect to Biz Snapshot. Check your internet connection and try again."));
   }
 
   let payload;
   try {
     payload = await response.json();
   } catch {
-    throw new Error(`The server returned an invalid response (${response.status}).`);
+    throw new Error(serverText(`The server returned an invalid response (${response.status}).`));
   }
 
   if (!response.ok || payload?.ok === false) {
-    const error = new Error(payload?.error || `Request failed (${response.status}).`);
+    const error = new Error(serverText(payload?.error || `Request failed (${response.status}).`));
     error.status = response.status;
     throw error;
   }
@@ -77,7 +78,7 @@ export async function uploadReceipt({businessId,transactionId,file}){
  const form=new FormData();form.append("business_id",businessId);form.append("transaction_id",transactionId);form.append("file",file);
  const response=await fetch(`${DATA_API_BASE}/api/receipts`,{method:"POST",headers:{Authorization:`Bearer ${getSessionToken()}`},body:form,credentials:"omit"});
  const payload=await response.json().catch(()=>({}));
- if(!response.ok||payload?.ok===false) throw new Error(payload?.error||`Receipt upload failed (${response.status}).`);
+ if(!response.ok||payload?.ok===false) throw new Error(serverText(payload?.error||`Receipt upload failed (${response.status}).`));
  return payload.data;
 }
 export async function listReceipts({businessId,from,to}){
@@ -86,7 +87,7 @@ export async function listReceipts({businessId,from,to}){
 }
 export async function downloadReceipt(receiptId){
  const response=await fetch(`${DATA_API_BASE}/api/receipts/${encodeURIComponent(receiptId)}/download`,{headers:{Authorization:`Bearer ${getSessionToken()}`},credentials:"omit"});
- if(!response.ok) throw new Error("Receipt download failed.");
+ if(!response.ok) throw new Error(serverText("Receipt download failed."));
  return response.blob();
 }
 

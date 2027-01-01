@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
+import { appText } from "@/lib/words";
 import { formatCurrency } from "@/lib/format";
 
 export function AccountsPage() {
@@ -21,7 +22,7 @@ export function AccountsPage() {
     ["other", language === "en" ? "Other" : "Ander"],
   ];
   const accounts = useQuery({ queryKey: ["accounts", id], enabled: Boolean(id), queryFn: () => base44.entities.Account.filter({ business_id: id }, "name") });
-  const transactions = useQuery({ queryKey: ["account-transactions", id], enabled: Boolean(id), queryFn: () => base44.entities.Transaction.filter({ business_id: id }) });
+  const transactions = useQuery({ queryKey: ["account-transactions", id], enabled: Boolean(id), queryFn: () => base44.entities.Transaction.filterAll({ business_id: id }) });
   const balanceFor = (account) => Number(account.opening_balance || 0) + (transactions.data || []).filter((tx) => tx.account_id === account.id).reduce((sum, tx) => sum + (tx.direction === "in" ? Number(tx.amount || 0) - Number(tx.fees || 0) : tx.direction === "out" ? -Number(tx.amount || 0) : 0), 0);
   const save = useMutation({
     mutationFn: () => base44.entities.Account.create({ ...form, business_id: id, opening_balance: Number(form.opening_balance || 0) }),
@@ -56,7 +57,7 @@ export function AccountsPage() {
             <div className="record-list">{accounts.data.map((account) => {
               const accountType = accountTypes.find((item) => item[0] === account.type)?.[1] || account.type;
               return <div className="record-row" key={account.id}>
-                <div><strong>{account.name}</strong><small>{account.bank_name || account.type} · {accountType} · {t("accounts.openingShort")} {formatCurrency(account.opening_balance)}</small></div>
+                <div><strong>{appText(account.name, language === "en")}</strong><small>{account.bank_name ? `${account.bank_name} · ` : ""}{accountType} · {t("accounts.openingShort")} {formatCurrency(account.opening_balance)}</small></div>
                 <b>{formatCurrency(balanceFor(account))}</b>
               </div>;
             })}</div>

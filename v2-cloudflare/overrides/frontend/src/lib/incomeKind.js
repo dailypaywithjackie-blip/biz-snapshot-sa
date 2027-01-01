@@ -1,3 +1,4 @@
+import { canonicalCategory } from "@/lib/words";
 import { transactionParts } from "@/lib/splitTransactions";
 
 // Money in is business income, a salary, or personal money / a transfer. Only business counts as profit.
@@ -12,7 +13,7 @@ export const incomeKinds = (en) => [
   ["uncertain", en ? "Not sure yet" : "Nog nie seker nie"],
 ];
 export function kindOf({ category, expense_type }) {
-  if (expense_type === "personal") return category === SALARY ? "salary" : "personal";
+  if (expense_type === "personal") return canonicalCategory(category) === SALARY ? "salary" : "personal";
   return expense_type === "uncertain" ? "uncertain" : "business";
 }
 export function applyKind(kind, category) {

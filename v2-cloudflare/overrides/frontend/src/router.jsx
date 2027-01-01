@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter, Outlet, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useAuth } from "@/lib/AuthContext";
+import { useLanguage } from "@/lib/LanguageContext";
 import { AppShell } from "@/components/AppShell";
 import { LoginPage } from "@/pages/LoginPage";
 import { DashboardPage } from "@/pages/DashboardPage";
@@ -20,14 +21,16 @@ function RootLayout() { return <Outlet />; }
 function ProtectedLayout() {
   const { isAuthenticated, isLoadingAuth } = useAuth();
   const navigate = useNavigate();
+  const { language } = useLanguage();
   useEffect(() => {
     if (!isLoadingAuth && !isAuthenticated) navigate({ to: "/login", replace: true });
   }, [isLoadingAuth, isAuthenticated, navigate]);
-  if (isLoadingAuth || !isAuthenticated) return <div className="screen-loader">Biz Snapshot word oopgemaak…</div>;
+  if (isLoadingAuth || !isAuthenticated) return <div className="screen-loader">{language === "en" ? "Opening Biz Snapshot…" : "Biz Snapshot word oopgemaak…"}</div>;
   return <AppShell><Outlet /></AppShell>;
 }
 function NotFound() {
-  return <main className="page-wrap"><h1>Bladsy nie gevind nie</h1><p>Die skakel bestaan nie in Biz Snapshot V2 nie.</p><Link to="/">Terug na dashboard</Link></main>;
+  const en = useLanguage().language === "en";
+  return <main className="page-wrap"><h1>{en ? "Page not found" : "Bladsy nie gevind nie"}</h1><p>{en ? "This link does not exist in Biz Snapshot." : "Die skakel bestaan nie in Biz Snapshot nie."}</p><Link to="/">{en ? "Back to the overview" : "Terug na die oorsig"}</Link></main>;
 }
 const rootRoute = createRootRoute({ component: RootLayout, notFoundComponent: NotFound });
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login", component: LoginPage });

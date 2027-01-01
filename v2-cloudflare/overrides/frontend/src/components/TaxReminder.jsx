@@ -69,7 +69,7 @@ export function TaxReminder() {
   return (
     <div className="tax-reminder-backdrop">
       <div className="tax-reminder" role="dialog" aria-modal="true" aria-labelledby="tax-reminder-title">
-        <p className="eyebrow"><CalendarClock size={16} /> TAX SEASON</p>
+        <p className="eyebrow"><CalendarClock size={16} /> {en ? "TAX SEASON" : "BELASTINGSEISOEN"}</p>
         <h2 id="tax-reminder-title">{title}</h2>
         <p className="tax-reminder-date"><strong>{longDate(item.date, language)}</strong><span>{countdown(item.daysLeft, language)}</span></p>
         <p>{item.daysLeft < 0 ? (en ? "If you have not done this yet, do it as soon as possible. Penalties and interest may apply." : "As jy dit nog nie gedoen het nie, doen dit so gou moontlik. Boetes en rente kan geld.") : body}</p>

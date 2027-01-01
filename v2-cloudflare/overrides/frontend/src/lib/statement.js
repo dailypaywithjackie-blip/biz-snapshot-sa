@@ -1,8 +1,8 @@
+import { canonicalCategory, categoryName } from "@/lib/words";
 import { classifiedAmount, transactionParts } from "@/lib/splitTransactions";
 import { daysBetween } from "@/lib/tax";
 
-const NAMES_AF = { Sales: "Verkope", Services: "Dienste", "Digital Products": "Digitale produkte", Other: "Ander", "Stock & Materials": "Voorraad en materiaal", Rent: "Huur", "Electricity & Water": "Krag en water", "Phone & Internet": "Foon en internet", Marketing: "Bemarking", "Bank Fees": "Bankfooie", Transport: "Vervoer", Equipment: "Toerusting", Subscriptions: "Intekeninge", "Supplier payment": "Verskafferfakture" };
-export const categoryName = (name, en) => name === "Supplier payment" && en ? "Supplier invoices" : en ? name : NAMES_AF[name] || name;
+export { categoryName };
 export const FEES = "__fees__";
 
 export const yearMonths = (year) => Array.from({ length: 12 }, (_, i) => { const m = i + 3; return m > 12 ? `${year}-${String(m - 12).padStart(2, "0")}` : `${year - 1}-${String(m).padStart(2, "0")}`; });
@@ -17,7 +17,7 @@ export function statement(transactions, months) {
     if (!wanted.has(String(tx.date).slice(0, 7))) continue;
     for (const part of transactionParts(tx)) {
       if (part.classification !== "business") continue;
-      const value = cents(part.amount), key = part.category || "Other";
+      const value = cents(part.amount), key = canonicalCategory(part.category || "Other");
       if (tx.direction === "in") { add(inside, key, tx, value); income += value; }
       else if (tx.direction === "out") { add(outside, key, tx, value); costs += value; }
     }

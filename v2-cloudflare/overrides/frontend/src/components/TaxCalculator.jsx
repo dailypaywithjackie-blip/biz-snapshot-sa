@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/LanguageContext";
+import { categoryName } from "@/lib/words";
 import { formatCurrency } from "@/lib/format";
 import { transactionParts } from "@/lib/splitTransactions";
 import { incomeCheck } from "@/lib/incomeKind";
@@ -72,7 +73,7 @@ export function TaxCalculator({ business, businessCount, year, today, transactio
     [L("Voorlopige belasting betaal", "Provisional tax paid"), (Number(form.firstPaid) || 0) + (Number(form.secondPaid) || 0)],
   ] : [];
   const copy = async () => {
-    const lines = [`Biz Snapshot SA · ${business.name} · ${L("Belastingjaar", "Tax year")} ${year}`, ...rows.map(([name, value]) => `${name}: ${formatCurrency(value)}`), "", L("Uitgawes per kategorie:", "Expenses by category:"), ...categories.map(([name, value]) => `${name}: ${formatCurrency(value)}`)];
+    const lines = [`Biz Snapshot SA · ${business.name} · ${L("Belastingjaar", "Tax year")} ${year}`, ...rows.map(([name, value]) => `${name}: ${formatCurrency(value)}`), "", L("Uitgawes per kategorie:", "Expenses by category:"), ...categories.map(([name, value]) => `${categoryName(name, language === "en")}: ${formatCurrency(value)}`)];
     try { await navigator.clipboard.writeText(lines.join("\n")); setCopied(true); window.setTimeout(() => setCopied(false), 2500); } catch { setCopied(false); }
   };
 
@@ -142,7 +143,7 @@ export function TaxCalculator({ business, businessCount, year, today, transactio
     <section className="panel">
       <div className="panel-heading"><div><h2>{L("Opsomming vir eFiling", "Summary for eFiling")}</h2><p className="muted">{L("Hou dit langs jou wanneer jy jou opgawe invul. Die app stuur niks self na SARS nie.", "Keep this next to you while you complete your return. The app does not send anything to SARS.")}</p></div><button className="secondary-button" type="button" onClick={copy}>{copied ? L("Gekopieer", "Copied") : L("Kopieer", "Copy")}</button></div>
       <div className="record-list tax-steps">{rows.map(([name, value]) => <Step key={name} label={name} value={value} />)}</div>
-      {categories.length > 0 && <><h3>{L("Uitgawes per kategorie", "Expenses by category")}</h3><div className="record-list tax-steps">{categories.map(([name, value]) => <Step key={name} label={name} value={value} />)}</div></>}
+      {categories.length > 0 && <><h3>{L("Uitgawes per kategorie", "Expenses by category")}</h3><div className="record-list tax-steps">{categories.map(([name, value]) => <Step key={name} label={categoryName(name, language === "en")} value={value} />)}</div></>}
     </section>
 
     <p className="notice">{L("Hierdie is 'n raming om jou te help beplan, nie belastingadvies of 'n SARS-aanslag nie. Dit werk nie huiskantoor, slytasie, reistoelae, kapitaalwins, buitelandse belasting, ekstra mediese koste, skenkings of omsetbelasting uit nie. Praat met 'n geregistreerde belastingpraktisyn as enige hiervan op jou van toepassing is.", "This is an estimate to help you plan, not tax advice or a SARS assessment. It does not work out home office, wear and tear, travel allowances, capital gains, foreign tax, extra medical costs, donations or turnover tax. Speak to a registered tax practitioner if any of these apply to you.")}</p>

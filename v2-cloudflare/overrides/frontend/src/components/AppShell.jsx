@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/AuthContext";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { base44 } from "@/api/base44Client";
-import { LanguageProvider, useLanguage } from "@/lib/LanguageContext";
+import { useLanguage } from "@/lib/LanguageContext";
 import { YearBar, YearProvider } from "@/lib/YearContext";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { TaxReminder } from "@/components/TaxReminder";
@@ -28,7 +28,7 @@ const navigation = [
 const mobilePrimary = new Set(["/", "/transaksies", "/rekeninge", "/klante", "/verslae"]);
 
 export function AppShell(props) {
-  return <LanguageProvider><YearProvider><AppShellContent {...props} /></YearProvider></LanguageProvider>;
+  return <YearProvider><AppShellContent {...props} /></YearProvider>;
 }
 
 function AppShellContent({ children }) {
@@ -127,7 +127,7 @@ function AppShellContent({ children }) {
       <main className="main-area">
         <header className="mobile-header">
           <div className="mobile-brand"><img className="brand-logo" src="/biz-snapshot-sa-v2-logo.webp" alt="Biz Snapshot SA 2.0 logo" /><div><strong>Biz Snapshot SA</strong><small>{activeBusiness?.name || t("shell.noBusiness")}</small></div></div>
-          <button className="mobile-menu-toggle" type="button" aria-label={showMobileMenu ? "Close menu" : "Open menu"} aria-expanded={showMobileMenu} onClick={() => setShowMobileMenu(v => !v)}>{showMobileMenu ? <X size={22} /> : <Menu size={22} />}</button>
+          <button className="mobile-menu-toggle" type="button" aria-label={language === "en" ? (showMobileMenu ? "Close menu" : "Open menu") : (showMobileMenu ? "Maak kieslys toe" : "Maak kieslys oop")} aria-expanded={showMobileMenu} onClick={() => setShowMobileMenu(v => !v)}>{showMobileMenu ? <X size={22} /> : <Menu size={22} />}</button>
         </header>
         {showMobileMenu && <div className="mobile-menu-panel">
           {businessPicker}
@@ -138,7 +138,7 @@ function AppShellContent({ children }) {
       </main>
       <TaxReminder />
       <UpdateNotice />
-      <nav className="mobile-bottom-nav" aria-label="Main navigation">
+      <nav className="mobile-bottom-nav" aria-label={language === "en" ? "Main menu" : "Hoofkieslys"}>
         {navigation.filter(([to]) => mobilePrimary.has(to)).map(([to, key, Icon]) => <Link key={to} to={to} onClick={() => setShowMobileMenu(false)} activeOptions={{ exact: to === "/" }} activeProps={{ className: "mobile-bottom-item active" }} className="mobile-bottom-item"><Icon size={20} /><span>{key === "nav.customers" ? t("nav.customersShort") : t(key)}</span></Link>)}
       </nav>
     </div>
