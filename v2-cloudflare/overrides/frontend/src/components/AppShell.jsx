@@ -112,7 +112,7 @@ function AppShellContent({ children }) {
     <div className="app-layout">
       <aside className="sidebar">
         <div className="brand-row">
-          <div className="brand-mark">BS</div>
+          <img className="brand-logo" src="/biz-snapshot-sa-v2-logo.webp" alt="Biz Snapshot SA 2.0 logo" />
           <div><strong>Biz Snapshot SA</strong><small>V2 · Cloudflare</small></div>
         </div>
         {businessPicker}
@@ -124,7 +124,7 @@ function AppShellContent({ children }) {
       </aside>
       <main className="main-area">
         <header className="mobile-header">
-          <div className="mobile-brand"><div className="brand-mark">BS</div><div><strong>Biz Snapshot SA</strong><small>{activeBusiness?.name || t("shell.noBusiness")}</small></div></div>
+          <div className="mobile-brand"><img className="brand-logo" src="/biz-snapshot-sa-v2-logo.webp" alt="Biz Snapshot SA 2.0 logo" /><div><strong>Biz Snapshot SA</strong><small>{activeBusiness?.name || t("shell.noBusiness")}</small></div></div>
           <button className="mobile-menu-toggle" type="button" aria-label={showMobileMenu ? "Close menu" : "Open menu"} aria-expanded={showMobileMenu} onClick={() => setShowMobileMenu(v => !v)}>{showMobileMenu ? <X size={22} /> : <Menu size={22} />}</button>
         </header>
         {showMobileMenu && <div className="mobile-menu-panel">
