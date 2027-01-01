@@ -18,9 +18,9 @@ export function YearProvider({ children }) {
   const [year, setYear] = useState(current);
   const all = useQuery({ queryKey: ["transactions", id], enabled: Boolean(id), queryFn: () => base44.entities.Transaction.filterAll({ business_id: id }, "-date") });
   const years = useMemo(() => {
-    const list = new Set([current, current - 1, year]);
-    for (const tx of all.data || []) if (/^\d{4}-\d{2}-\d{2}/.test(String(tx.date))) { const value = taxYearOf(String(tx.date).slice(0, 10)); if (value >= 2000 && value <= current + 1) list.add(value); }
-    return [...list].sort((a, b) => b - a);
+    const list = new Set([current - 1, ...Array.from({ length: 10 }, (_, i) => current + i), year]);
+    for (const tx of all.data || []) if (/^\d{4}-\d{2}-\d{2}/.test(String(tx.date))) { const value = taxYearOf(String(tx.date).slice(0, 10)); if (value >= 2000 && value <= current + 9) list.add(value); }
+    return [...list].sort((a, b) => a - b);
   }, [all.data, current, year]);
   // Another business starts on the current year again; the first load keeps a year asked for in the link.
   const previous = useRef(id);
