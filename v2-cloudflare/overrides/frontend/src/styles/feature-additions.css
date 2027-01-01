@@ -128,3 +128,13 @@
 .import-check{margin:12px 0;padding:12px 15px;border:1px solid #ead9a4;border-radius:12px;background:#fdf7e1;color:#54481d;font-size:13px;line-height:1.5}
 .import-check.ok{border-color:#cfe6d8;background:var(--mint-soft);color:var(--green)}.import-check p{margin:3px 0}
 .own-money{display:flex;flex-wrap:wrap;gap:6px 24px;margin:14px 4px 0;color:#536159;font-size:13px}
+
+/* Year picker for the whole app */
+.year-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 auto;padding:10px 20px;background:#fffefa;border-bottom:1px solid var(--line);color:#536159;font-size:13px}
+.year-bar label{display:flex;align-items:center;gap:10px;font-weight:800;color:#26352c}
+.year-bar select{min-height:42px;border:1px solid var(--line);border-radius:11px;background:#fff;padding:8px 12px;font-size:15px;font-weight:850;color:var(--green)}
+.year-bar.other{background:#fdf7e1;border-color:#ead9a4}.year-bar .text-button{text-decoration:underline;font-size:13px}
+@media print{.year-bar{display:none}}
+.stat-card strong{white-space:nowrap}
+@media(min-width:821px) and (max-width:1500px){.stats-grid:not(.tax-totals):not(.compact-stats){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.year-bar{border:1px solid var(--line);border-radius:14px;margin:0 5px;padding:10px 14px}}

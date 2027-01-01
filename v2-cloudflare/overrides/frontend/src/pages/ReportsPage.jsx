@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
+import { taxYearRange, todayIso } from "@/lib/tax";
+import { useYear } from "@/lib/YearContext";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { formatCurrency } from "@/lib/format";
-import { businessIncomeAndFees, expenseTotals, transactionParts } from "@/lib/splitTransactions";
+import { businessIncomeAndFees, classifiedAmount, expenseTotals, transactionParts } from "@/lib/splitTransactions";
 import { listReceipts, downloadReceipt, getReceiptDetails } from "@/lib/api";
 
 function csvText(rows){return "\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");}
@@ -30,12 +32,11 @@ function overdue(date){return Boolean(date)&&date<new Date().toISOString().slice
 export function ReportsPage(){
  const {activeBusiness}=useBusinesses();const {language,t}=useLanguage();const id=activeBusiness?.id;const qc=useQueryClient();
  const now=new Date();const startYear=now.getMonth()+1>=3?now.getFullYear():now.getFullYear()-1;
- const [from,setFrom]=useState(startYear+"-03-01");const [to,setTo]=useState(now.toISOString().slice(0,10));
+ const [from,setFrom]=useState(startYear+"-03-01");const [to,setTo]=useState(todayIso());
  const [bill,setBill]=useState({supplier_id:"",bill_number:"",issue_date:now.toISOString().slice(0,10),due_date:"",description:"",total:""});
  const [paying,setPaying]=useState("");const [payment,setPayment]=useState({amount:"",date:now.toISOString().slice(0,10),account_id:"",reference:""});
- const fyStart = new Date().getMonth()+1 >= 3 ? new Date().getFullYear() : new Date().getFullYear()-1;
- const fyFrom = `${fyStart}-03-01`;
- const fyTo = new Date(fyStart+1,2,0).toISOString().slice(0,10);
+ const {year,current}=useYear();const fyStart=year-1;const {from:fyFrom,to:fyTo}=taxYearRange(year);
+ useEffect(()=>{setFrom(fyFrom);setTo(year===current?todayIso():fyTo);},[year,current,fyFrom,fyTo]);
  const yearTxQ=useQuery({queryKey:["report-financial-year",id,fyFrom,fyTo],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filterAll({business_id:id,date:{$gte:fyFrom,$lte:fyTo}},"date")});
  const txQ=useQuery({queryKey:["report-transactions",id,from,to],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filterAll({business_id:id,date:{$gte:from,$lte:to}},"date")});
  const invoicesQ=useQuery({queryKey:["report-invoices",id],enabled:Boolean(id),queryFn:()=>base44.entities.Invoice.filter({business_id:id},"-issue_date")});
@@ -61,7 +62,7 @@ export function ReportsPage(){
     if(tx.direction==="in")rows[index].income+=Number(part.amount||0);
     if(tx.direction==="out")rows[index].expenses+=Number(part.amount||0);
    }
-   rows[index].fees+=Number(tx.fees||0);
+   if(tx.direction==="in"&&Number(tx.amount)>0)rows[index].fees+=Number(tx.fees||0)*(classifiedAmount(tx,"business")/Number(tx.amount));
   }
   return rows.map(row=>({...row,profit:row.income-row.expenses-row.fees}));
  },[yearTransactions,fyStart,language]);

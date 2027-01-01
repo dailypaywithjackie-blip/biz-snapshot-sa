@@ -12,7 +12,7 @@ export function SarsReady({ business, today, onOpenTax, quiet = false }) {
   const { language } = useLanguage();
   const L = (af, en) => (language === "en" ? en : af);
   const id = business.id, year = taxYearOf(today);
-  const transactions = useQuery({ queryKey: ["sars-transactions", id], queryFn: () => base44.entities.Transaction.filterAll({ business_id: id }) });
+  const transactions = useQuery({ queryKey: ["transactions", id], queryFn: () => base44.entities.Transaction.filterAll({ business_id: id }, "-date") });
   const reserves = useQuery({ queryKey: ["reserve-payments", id, "sars"], queryFn: () => base44.entities.ReservePayment.filterAll({ business_id: id, reserve_type: "sars" }, "-date") });
   const saved = useQuery({ queryKey: ["tax-profile", id, year], queryFn: async () => (await base44.entities.AppSetting.filter({ business_id: id, setting_key: `tax_profile_${year}` }))[0] || null });
   if (!TAX_TABLES[year] || (business.currency && business.currency !== "ZAR")) return null;

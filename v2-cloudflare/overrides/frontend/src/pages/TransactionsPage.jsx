@@ -8,6 +8,8 @@ import { formatCurrency, formatDate } from "@/lib/format";
 import { encodeSplitNote, decodeSplitNote } from "@/lib/splitTransactions";
 import { uploadReceipt, saveReceiptDetails, listReceipts, getReceiptDetails } from "@/lib/api";
 import { readReceiptImage, suggestReceiptFields } from "@/lib/receiptOcr";
+import { inTaxYear, taxYearOf } from "@/lib/tax";
+import { useYear } from "@/lib/YearContext";
 import { applyKind, incomeKinds, kindOf, SALARY } from "@/lib/incomeKind";
 import "@/styles/feature-additions.css";
 
@@ -45,7 +47,9 @@ export function TransactionsPage() {
   ];
   const accounts = useQuery({ queryKey: ["accounts", id], enabled: Boolean(id), queryFn: () => base44.entities.Account.filter({ business_id: id }, "name") });
   const accountId = form.account_id || accounts.data?.[0]?.id || "";
-  const query = useQuery({ queryKey: ["transactions", id], enabled: Boolean(id), queryFn: () => base44.entities.Transaction.filter({ business_id: id }, "-date") });
+  const query = useQuery({ queryKey: ["transactions", id], enabled: Boolean(id), queryFn: () => base44.entities.Transaction.filterAll({ business_id: id }, "-date") });
+  const { year, setYear } = useYear();
+  const shown = (query.data || []).filter((item) => inTaxYear(item.date, year));
   const splitTotal = useMemo(() => splits.reduce((sum, item) => sum + (Number(item.amount) || 0), 0), [splits]);
   const balanced = Math.round(splitTotal * 100) === Math.round((Number(form.amount) || 0) * 100) && splits.length >= 2 && splits.every((item) => item.category.trim() && Number(item.amount) > 0);
 
@@ -81,6 +85,7 @@ export function TransactionsPage() {
           }
         }catch(error){window.alert((language==="en"?"Transaction saved, but receipt upload/review save failed: ":"Transaksie gestoor, maar strokie/opgespoorde besonderhede kon nie stoor nie: ")+error.message);}
       }
+      const savedYear = taxYearOf(String(form.date)); if (savedYear !== year) setYear(savedYear);
       await qc.invalidateQueries(); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); setReceiptOcrText(""); setReceiptFields({supplier:"",date:"",subtotal:"",vat:"",total:"",items:[]}); setReceiptAllocations([{category:"Other",amount:""}]); setOcrProgress(null); setOcrError(""); setEditingTransaction(null);
     },
   });
@@ -165,6 +170,7 @@ export function TransactionsPage() {
             ? (language === "en" ? "Good. This counts as a business expense, but your business account balance does not change. Record only what you paid for the business." : "Reg so. Dit tel as besigheidsuitgawe, maar jou besigheidsrekening se balans verander nie. Teken net aan wat jy vir die besigheid betaal het.")
             : (language === "en" ? "Did you pay for something for the business from your salary account? Choose \u201cMy own account\u201d." : "Het jy iets vir die besigheid uit jou salarisrekening betaal? Kies \u201cMy eie rekening\u201d.")}</p>}
           <label>{t("transactions.date")}<input type="date" required value={form.date} onChange={(event) => update("date", event.target.value)} /></label>
+          {form.date && !inTaxYear(form.date, year) && <p className="form-field-wide micro-note own-hint">{language === "en" ? `This date falls in ${taxYearOf(form.date)}. After saving, the app shows that year.` : `Hierdie datum val in ${taxYearOf(form.date)}. Nadat jy stoor, wys die app daardie jaar.`}</p>}
           <label>{t("transactions.description")}<input required value={form.description} onChange={(event) => update("description", event.target.value)} /></label>
           <label>{form.direction === "in" ? t("transactions.customer") : t("transactions.supplier")}<input value={form.party} onChange={(event) => update("party", event.target.value)} /></label>
           {form.direction === "in" && !splitOn && <label className="form-field-wide">{language === "en" ? "What kind of money is this?" : "Watter soort geld is dit?"}<select value={kindOf(form)} onChange={(event) => setForm((current) => ({ ...current, ...applyKind(event.target.value, current.category) }))}>{incomeKinds(language === "en").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
@@ -231,11 +237,11 @@ export function TransactionsPage() {
       </section>
 
       <section className="panel">
-        <div className="panel-heading"><h2>{t("transactions.list")}</h2><span className="count-pill">{query.data?.length || 0}</span></div>
-        {query.isLoading ? <p>{language === "en" ? "Loading…" : "Laai…"}</p> : query.error ? <p className="error-note">{query.error.message}</p> : !query.data?.length ? <p className="empty-state">{t("transactions.empty")}</p> : (
+        <div className="panel-heading"><h2>{t("transactions.list")} · {year}</h2><span className="count-pill">{shown.length}</span></div>
+        {query.isLoading ? <p>{language === "en" ? "Loading…" : "Laai…"}</p> : query.error ? <p className="error-note">{query.error.message}</p> : !shown.length ? <p className="empty-state">{query.data?.length ? (language === "en" ? `No transactions for ${year}. Choose another year at the top.` : `Geen transaksies vir ${year} nie. Kies 'n ander jaar bo-aan.`) : t("transactions.empty")}</p> : (
           <div className="table-wrap"><table>
             <thead><tr><th>{t("transactions.date")}</th><th>{t("transactions.description")}</th><th>{language === "en" ? "Category / split" : "Kategorie / verdeling"}</th><th>{language === "en" ? "Type" : "Tipe"}</th><th>{t("transactions.total")}</th><th>{language === "en" ? "Action" : "Aksie"}</th></tr></thead>
-            <tbody>{query.data.map((item) => {
+            <tbody>{shown.map((item) => {
               const decoded = decodeSplitNote(item.note || "");
               const split = Boolean(decoded.splits?.length);
               const summary = split ? decoded.splits.map((part) => part.category + ": " + formatCurrency(part.amount)).join(" · ") : item.category;

@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { base44 } from "@/api/base44Client";
 import { LanguageProvider, useLanguage } from "@/lib/LanguageContext";
+import { YearBar, YearProvider } from "@/lib/YearContext";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { TaxReminder } from "@/components/TaxReminder";
 import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, FileText, FileUp, ChartNoAxesCombined, Calculator, HandHeart, Settings, LogOut, Languages, Menu, X } from "lucide-react";
@@ -27,7 +28,7 @@ const navigation = [
 const mobilePrimary = new Set(["/", "/transaksies", "/rekeninge", "/klante", "/verslae"]);
 
 export function AppShell(props) {
-  return <LanguageProvider><AppShellContent {...props} /></LanguageProvider>;
+  return <LanguageProvider><YearProvider><AppShellContent {...props} /></YearProvider></LanguageProvider>;
 }
 
 function AppShellContent({ children }) {
@@ -133,7 +134,7 @@ function AppShellContent({ children }) {
           <nav className="mobile-menu-links">{navigation.map(([to, key, Icon]) => <Link key={to} to={to} onClick={() => setShowMobileMenu(false)} activeOptions={{ exact: to === "/" }} activeProps={{ className: "mobile-menu-link active" }} className="mobile-menu-link"><Icon size={18} /><span>{t(key)}</span></Link>)}</nav>
           <div className="mobile-menu-footer"><span>{user?.email || ""}</span>{footerActions}</div>
         </div>}
-        <div className="mobile-page-content">{children}</div>
+        <div className="mobile-page-content"><YearBar />{children}</div>
       </main>
       <TaxReminder />
       <UpdateNotice />

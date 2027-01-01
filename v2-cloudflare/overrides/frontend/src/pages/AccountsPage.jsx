@@ -34,6 +34,9 @@ export function AccountsPage() {
   return (
     <main className="page-wrap">
       <header className="page-heading"><div><p className="eyebrow">{language === "en" ? "BUSINESS" : "BESIGHEID"}</p><h1>{t("accounts.title")}</h1><p className="muted">{t("accounts.subtitle")}</p></div></header>
+      <div className="salary-note"><strong>{language === "en" ? "Keep business and personal money apart" : "Hou besigheid en persoonlik apart"}</strong>
+        <p>{language === "en" ? "Add only the accounts you use for your business. Do you also earn a salary? You do not need to add that account or import its bank statement here." : "Voeg net die rekeninge by wat jy vir jou besigheid gebruik. Trek jy ook 'n salaris? Dan hoef jy nie daardie rekening by te voeg of die bankstaat hier in te trek nie."}</p>
+        <p>{language === "en" ? "Try to run all business income and expenses through one separate account. Then you can see what your business really earns, and tax time is much easier." : "Probeer om al jou besigheidsinkomste en -uitgawes deur een aparte rekening te laat gaan. Dan sien jy wat jou besigheid regtig verdien, en belastingtyd is baie makliker."}</p></div>
       <section className="panel">
         <h2>{t("accounts.add")}</h2>
         <form className="form-grid" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>

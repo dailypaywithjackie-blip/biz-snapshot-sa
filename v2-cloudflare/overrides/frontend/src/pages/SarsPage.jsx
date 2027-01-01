@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useYear } from "@/lib/YearContext";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
@@ -20,15 +21,15 @@ export function SarsPage() {
   const today = todayIso();
   const years = selectableTaxYears(today);
   const asked = Number(useSearch({ strict: false }).year);
-  const [picked, setPicked] = useState(null);
+  const { year, setYear: setPicked } = useYear();
+  useEffect(() => { if (asked && years.includes(asked)) setPicked(asked); }, [asked]);
   const [view, setView] = useState("tax");
-  const year = picked ?? (years.includes(asked) ? asked : taxYearOf(today));
   const { language, t } = useLanguage();
   const id = activeBusiness?.id;
   const query = useQuery({
-    queryKey: ["sars-transactions", id],
+    queryKey: ["transactions", id],
     enabled: Boolean(id),
-    queryFn: () => base44.entities.Transaction.filterAll({ business_id: id }),
+    queryFn: () => base44.entities.Transaction.filterAll({ business_id: id }, "-date"),
   });
   const reserves = useQuery({
     queryKey: ["reserve-payments", id, "sars"],
@@ -53,7 +54,6 @@ export function SarsPage() {
     <main className="page-wrap">
       <header className="page-heading">
         <div><p className="eyebrow">SARS · {language === "en" ? "TAX YEAR" : "BELASTINGJAAR"} {year}</p><h1>{t("sars.title")}</h1><p className="muted">{t("sars.subtitle")}</p></div>
-        <label className="tax-year-picker">{L("Belastingjaar", "Tax year")}<select value={year} onChange={(event) => setPicked(Number(event.target.value))}>{years.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
       </header>
 
       {query.isLoading ? <p className="loading-card">{t("sars.loading")}</p> : query.error ? <p className="error-note">{query.error.message}</p> : (
