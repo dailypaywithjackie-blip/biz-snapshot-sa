@@ -91,7 +91,7 @@ export function ReportsPage() {
           {!whole && <Profit label={withYear(month)} data={one} L={L} />}
           <Profit label={ytdText} data={total} L={L} second={!whole} />
         </section>
-        {unsure > 0 && <p className="check-note no-print">{unsure === 1 ? L("1 transaksie is as Onseker gemerk en tel nie hier nie.", "1 transaction is marked Uncertain and is not counted here.") : L(`${unsure} transaksies is as Onseker gemerk en tel nie hier nie.`, `${unsure} transactions are marked Uncertain and are not counted here.`)} <Link to="/transaksies" className="text-button">{L("Maak dit reg", "Fix it")}</Link></p>}
+        {unsure > 0 && <p className="check-note no-print">{unsure === 1 ? L("1 transaksie is as Onseker gemerk en tel nie hier nie.", "1 transaction is marked Uncertain and is not counted here.") : L(`${unsure} transaksies is as Onseker gemerk en tel nie hier nie.`, `${unsure} transactions are marked Uncertain and are not counted here.`)} <Link to="/transaksies" search={{ view: "all" }} className="text-button">{L("Maak dit reg", "Fix it")}</Link></p>}
 
         <section className="panel statement">
           <div className="panel-heading"><h2>{whole ? yearTitle : withYear(month)}</h2><Actions L={L} busy={busy} excel={excel} /></div>

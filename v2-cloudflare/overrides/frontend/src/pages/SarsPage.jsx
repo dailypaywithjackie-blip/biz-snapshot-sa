@@ -70,7 +70,7 @@ export function SarsPage() {
           {(check.uncertain > 0 || check.suspected > 0) && <div className="check-note"><strong>{L("Kyk eers hierna, want dit verander jou belasting:", "Check this first, because it changes your tax:")}</strong><ul>
             {check.uncertain > 0 && <li>{check.uncertain === 1 ? L("1 transaksie is as Onseker gemerk en tel nou nêrens nie.", "1 transaction is marked Uncertain and is not counted anywhere.") : L(`${check.uncertain} transaksies is as Onseker gemerk en tel nou nêrens nie.`, `${check.uncertain} transactions are marked Uncertain and are not counted anywhere.`)}</li>}
             {check.suspected > 0 && <li>{check.suspected === 1 ? L("1 inkomste lyk soos 'n salaris, maar tel as besigheidsinkomste.", "1 income entry looks like a salary but counts as business income.") : L(`${check.suspected} inkomstes lyk soos 'n salaris, maar tel as besigheidsinkomste.`, `${check.suspected} income entries look like a salary but count as business income.`)}</li>}
-          </ul><Link to="/transaksies" className="text-button">{L("Maak dit reg by Transaksies", "Fix it under Transactions")}</Link></div>}
+          </ul><Link to="/transaksies" search={{ view: "all" }} className="text-button">{L("Maak dit reg by Transaksies", "Fix it under Transactions")}</Link></div>}
           <TaxCalculator key={`${id}-${year}`} business={activeBusiness} businessCount={businesses.length} year={year} today={today} transactions={transactions} income={income} costs={expenses + fees} profit={profit} />
           </>}
 

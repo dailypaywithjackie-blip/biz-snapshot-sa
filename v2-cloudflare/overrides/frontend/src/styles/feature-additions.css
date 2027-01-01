@@ -200,3 +200,17 @@
   .month-table tr{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:9px 4px;border-bottom:1px solid var(--line)}.month-table td{border:0!important;padding:2px 4px!important;background:none!important}
   .month-table tr.picked{background:var(--mint-soft);border-radius:9px}.month-table .bar-cell{grid-column:1/-1;width:auto!important;padding:5px 4px 3px!important}.month-table .bar,.month-table .bar i{height:9px}.month-table .bar.split::before{top:-2px;bottom:-2px}
 }
+
+/* Transactions: money in, money out, scan */
+.money-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 15px}
+.money-tabs button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:58px;padding:10px;border:2px solid var(--line);border-radius:16px;background:#fff;color:#35483d;font-size:15px;font-weight:850}
+.money-tabs .in{border-color:#9fd3b4;color:var(--green)}.money-tabs .out{border-color:#e6bda7;color:#8e4f37}.money-tabs .scan{border-color:#f1bea7;color:#7e432d}
+.money-tabs .in.active{background:var(--green);border-color:var(--green);color:#fff}.money-tabs .out.active{background:#8e4f37;border-color:#8e4f37;color:#fff}.money-tabs .scan.active{background:#f1bea7;border-color:#f1bea7;color:#4d2414}.money-tabs .all.active{background:#35483d;border-color:#35483d;color:#fff}
+.money-form.in{border-top:5px solid var(--green)}.money-form.out{border-top:5px solid #8e4f37}
+.big-amount input{font-size:22px!important;font-weight:850}
+.more-options{border:1px solid var(--line);border-radius:13px;padding:12px 14px;background:#f8fbf8}.more-options summary{cursor:pointer;font-size:13px;font-weight:800;color:var(--green);min-height:24px}.more-options>.form-grid{margin-top:12px}
+.scan-buttons{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.scan-buttons label{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:50px;padding:12px 18px;border-radius:13px;font-size:15px;cursor:pointer}.scan-buttons input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}.scan-buttons label:focus-within{outline:3px solid #8ed7b1;outline-offset:2px}
+.scan-progress{display:grid;gap:7px;margin:12px 0;font-size:14px;font-weight:700}.scan-progress progress{width:100%;height:12px;accent-color:var(--green)}
+.tx-list{list-style:none;margin:10px 0 0;padding:0}.tx-row{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);font-size:14px}.tx-row strong{display:block;color:#26352c;overflow-wrap:anywhere}.tx-row small{display:block;margin-top:3px;color:#5e6c63;font-size:12px}.tx-row em{display:inline-block;margin-top:5px;padding:3px 9px;border-radius:99px;background:#fdf7e1;color:#5f4c0d;font-size:11px;font-style:normal;font-weight:800}
+.saved-note{font-size:13px;font-weight:700}
+@media(max-width:760px){.money-tabs{grid-template-columns:1fr 1fr}.money-tabs button{min-height:54px;font-size:14px}.tx-row{grid-template-columns:1fr auto;gap:6px 10px}.tx-row button{grid-column:2}.tx-row>div{grid-row:1/3}}

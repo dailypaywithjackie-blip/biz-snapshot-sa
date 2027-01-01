@@ -1,3 +1,5 @@
+import { parseAmount } from "@/lib/bankImport";
+
 // Browser-side OCR helper. Receipt pixels are processed in the browser by Tesseract.js.
 // The library and English language data are downloaded from the public CDN on first use;
 // no receipt image is uploaded to an OCR provider. PDF files use manual entry for now.
@@ -69,7 +71,14 @@ function parseReceiptDate(text, lines) {
   // Prefer explicitly labelled dates; only inspect other lines for complete date formats.
   const candidates = [...labelled, ...safeLines.filter((line) => !labelled.includes(line))];
   for (const line of candidates) {
-    let match = line.match(/\b(20\d{2}|\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
+    // A short date such as 05/01/27 can be read two ways; take the most recent one that is not in the future.
+    const short = line.match(/(?:^|[^\d/.-])(\d{2})[-/.](\d{2})[-/.](\d{2})(?![\d/.-])/);
+    if (short) {
+      const limit = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      const best = [toIso(short[3], short[2], short[1]), toIso(short[1], short[2], short[3])].filter((value) => value && value <= limit).sort().pop();
+      if (best) return best;
+    }
+    let match = line.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
     if (match) {
       const iso = toIso(match[1], match[2], match[3]);
       if (iso) return iso;
@@ -99,31 +108,29 @@ function parseReceiptDate(text, lines) {
   return "";
 }
 
+// The shop is normally the first line with a real word on it.
+function shopName(lines) {
+  const skip = /(tax\s*invoice|invoice|receipt|faktuur|strokie|welcome|welkom|thank|dankie|vat\s*(no|reg)|btw|date|datum|tel\b|phone|www\.|@|cashier|till\b|total|\bslip\b)/i;
+  const line = lines.slice(0, 8).find((text) => (text.match(/[A-Za-z]/g) || []).length >= 3 && !skip.test(text) && !/\d+[.,]\d{2}\b/.test(text) && !/\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}/.test(text) && !/^\W*\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{2,4}/.test(text));
+  return String(line || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)&.']+$/g, "").slice(0, 60);
+}
+function amountsIn(line) {
+  return [...String(line || "").matchAll(/(?:R\s*)?(\d{1,3}(?:[ ,]\d{3})+[.,]\d{2}|\d+[.,]\d{2})(?!\d)/gi)].map((match) => Math.abs(parseAmount(match[1])));
+}
 export function suggestReceiptFields(text) {
   const lines = String(text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const money = [];
-  for (const line of lines) {
-    const matches = [...line.matchAll(/(?:R\s*)?([0-9]{1,3}(?:[, ]?[0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})/gi)];
-    if (matches.length) {
-      const match = matches[matches.length - 1];
-      money.push(Number(match[1].replace(/[, ]/g, "").replace(",", ".")));
-    }
-  }
-  const totalLine = lines.find((line) => /\b(total|amount due|grand total)\b/i.test(line));
-  const vatLine = lines.find((line) => /\b(vat|tax)\b/i.test(line));
-  const parseAmount = (line, preferFirst = false) => {
-    const matches = [...String(line || "").matchAll(/(?:R\s*)?([0-9]{1,3}(?:[, ]?[0-9]{3})*(?:[.,][0-9]{2})|[0-9]+[.,][0-9]{2})/gi)];
-    if (!matches.length) return 0;
-    const selected = preferFirst ? matches[0] : matches[matches.length - 1];
-    return Number(selected[1].replace(/[, ]/g, "").replace(",", "."));
-  };
-  const date = parseReceiptDate(text, lines);
+  const isTotal = (line) => /\b(total|totaal|amount\s*due|balance\s*due)\b/i.test(line) && !/sub\s*-?\s*tot|subtot|saving|discount|items|vat|btw|tax/i.test(line);
+  // The amount can stand on the line after the word "Total".
+  const totals = lines.flatMap((line, i) => isTotal(line) ? (amountsIn(line).length ? amountsIn(line) : amountsIn(lines[i + 1])) : []);
+  const every = lines.filter((line) => !/\b(change|tendered|cash|kleingeld)\b/i.test(line)).flatMap(amountsIn);
+  const vatLine = lines.find((line) => /\b(vat|btw|tax)\b/i.test(line) && amountsIn(line).length);
+  const vat = amountsIn(vatLine);
   return {
-    supplier: lines.slice(0, 3).join(" ").slice(0, 120),
-    date,
+    supplier: shopName(lines),
+    date: parseReceiptDate(text, lines),
     subtotal: 0,
-    vat: parseAmount(vatLine),
-    total: parseAmount(totalLine, true) || (money.length ? money[money.length - 1] : 0),
+    vat: vat[vat.length - 1] || 0,
+    total: totals.length ? Math.max(...totals) : every.length ? Math.max(...every) : 0,
     items: lines.slice(0, 40),
   };
 }
