@@ -138,3 +138,65 @@
 .stat-card strong{white-space:nowrap}
 @media(min-width:821px) and (max-width:1500px){.stats-grid:not(.tax-totals):not(.compact-stats){grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.year-bar{border:1px solid var(--line);border-radius:14px;margin:0 5px;padding:10px 14px}}
+
+/* Plain-language reports */
+.month-picker{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 14px}
+.month-picker button{min-width:52px;min-height:42px;padding:8px 11px;border:1px solid var(--line);border-radius:11px;background:#fff;color:#35483d;font-size:13px;font-weight:750;text-transform:capitalize}
+.month-picker button.wide{text-transform:none;padding-inline:16px}
+.month-picker button.active{background:var(--green);border-color:var(--green);color:#fff}.month-picker button:disabled{opacity:.38;cursor:default}
+.profit-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-bottom:15px}
+.profit-card{padding:20px 22px;border-radius:18px;background:var(--green);color:#fff}
+.profit-card small{display:block;font-size:13px;font-weight:700}.profit-card small::first-letter{text-transform:uppercase}.profit-card p{margin:8px 0 0;font-size:15px;font-weight:800}
+.profit-card strong{display:block;margin:2px 0 8px;font-size:34px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}.profit-card span{font-size:13px}
+.profit-card.second{background:#fffefa;color:#26352c;border:2px solid var(--green)}
+.profit-card.loss{background:#fff2e4;color:#6d3a08;border:2px solid #d97a1f}
+.report-actions{display:flex;flex-wrap:wrap;gap:8px}.report-actions button{min-height:42px;font-size:13px}
+.reports table{min-width:0;font-variant-numeric:tabular-nums}.statement td,.statement th{font-size:14px;padding:10px 8px}
+.statement thead th{font-size:12px;text-transform:none;letter-spacing:0}
+.statement td:not(:first-child),.statement th:not(:first-child){text-align:right;white-space:nowrap}
+.statement .group th{padding-top:20px;font-size:15px;color:var(--green);text-transform:none;letter-spacing:0}
+.statement .sum th,.statement .sum td,.age-matrix .sum th,.age-matrix .sum td{border-top:2px solid #b9cfc1;font-weight:850;color:#26352c;text-transform:none;letter-spacing:0;font-size:14px}
+.statement .left-over th,.statement .left-over td{padding:15px 8px;background:var(--mint-soft);color:var(--green);font-size:17px;font-weight:900;text-transform:none;letter-spacing:0;border:0}
+.statement .line button,.month-table td button{border:0;background:none;padding:4px 0;color:inherit;font-weight:650;text-align:left;text-transform:capitalize}.statement .line button{text-transform:none}
+.statement .line button::before{content:"›";content:"›" / "";display:inline-block;width:15px;color:var(--green);font-weight:900}.statement .line button[aria-expanded=true]::before{transform:rotate(90deg) translate(2px,4px)}
+.statement .detail td{background:#f7fbf8;text-align:left;white-space:normal}.statement .detail ul,.owe-person ul{list-style:none;margin:0;padding:0}
+.statement .detail li{display:grid;grid-template-columns:90px 1fr auto;gap:10px;padding:6px 0;font-size:13px;color:#536159}
+.month-table td,.month-table th{font-size:13px;white-space:nowrap}.month-table th{text-transform:none;letter-spacing:0;font-size:12px}
+.month-table td:nth-child(n+2):nth-child(-n+4),.month-table th:nth-child(n+2):nth-child(-n+4){text-align:right}.month-table td small{color:#6d3a08;font-weight:800}
+.month-table .picked td{background:var(--mint-soft)}.month-table .bar-cell{width:34%;min-width:110px;padding-left:18px}
+.bar{position:relative;height:14px}.bar i{position:absolute;left:0;top:0;height:14px;border-radius:0 4px 4px 0;background:#0b7a52}
+.bar.split::before{content:"";position:absolute;left:50%;top:-6px;bottom:-6px;width:1px;background:#b9cfc1}.bar.split i{left:50%}.bar.split i.loss{left:auto;right:50%;border-radius:4px 0 0 4px;background:#d97a1f}
+.owe-line{font-size:16px;line-height:1.5;margin:14px 0}
+.bucket-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin-bottom:16px}
+.bucket-tiles div{padding:12px;border:1px solid var(--line);border-radius:13px;background:#fff;color:#77847c}.bucket-tiles small{display:block;min-height:30px;font-size:12px;font-weight:700}.bucket-tiles strong{font-size:16px;white-space:nowrap}
+.bucket-tiles .has{color:#26352c}.bucket-tiles .current.has,.owe-person em.current{background:var(--mint-soft);color:var(--green)}
+.bucket-tiles .d30.has,.owe-person em.d30{background:#fdf7e1;color:#5f4c0d}.bucket-tiles .d60.has,.owe-person em.d60{background:#fdebd3;color:#6d3a08}.bucket-tiles .d90.has,.owe-person em.d90{background:#fbdcc8;color:#73300f}.bucket-tiles .older.has,.owe-person em.older{background:#f6c9c0;color:#711d12}
+.age-matrix td,.age-matrix th{font-size:13px;text-transform:none;letter-spacing:0}.age-matrix th{font-size:12px}.age-matrix td:not(:first-child),.age-matrix th:not(:first-child){text-align:right}
+.owe-person{margin-top:10px;border:1px solid var(--line);border-radius:13px;overflow:hidden}.owe-person header{display:flex;justify-content:space-between;gap:12px;padding:11px 14px;background:#f7fbf8;font-size:15px}
+.owe-person li{display:grid;grid-template-columns:1fr auto 110px;gap:12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);font-size:13px}.owe-person li b{text-align:right;white-space:nowrap}.owe-person li small{display:block;margin-top:3px;color:#5e6c63}
+.owe-person em{padding:5px 10px;border-radius:99px;font-style:normal;font-size:12px;font-weight:800;white-space:nowrap}
+.plain-list{margin:12px 0 18px;padding-left:20px;line-height:1.8;font-size:14px}.print-head{display:none}
+@media(max-width:760px){.age-matrix{display:none}.bucket-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.bucket-tiles small{min-height:0}.reports .panel-heading{flex-wrap:wrap}.month-table .bar-cell{display:none}.statement td,.statement th{font-size:13px;padding:9px 4px}.statement .left-over th,.statement .left-over td{font-size:14px;padding:13px 6px}.profit-card strong{font-size:29px}.owe-person li{grid-template-columns:1fr auto}.owe-person li em{grid-row:2;justify-self:start}.owe-person li b{grid-row:1;grid-column:2}.month-table td,.month-table th{font-size:12px;padding:10px 5px}}
+@media print{@page{size:A4;margin:13mm}
+  html,body,#root,.app-layout,.main-area{display:block!important;height:auto!important;overflow:visible!important;background:#fff!important}
+  .sidebar,.mobile-header,.mobile-bottom-nav,.mobile-menu-panel,.update-notice,.tax-reminder-backdrop,.year-bar,.no-print,.reports>.page-heading,.reports>.tax-tabs,.month-picker{display:none!important}
+  .reports{padding:0!important;max-width:none!important}.print-head{display:flex;justify-content:space-between;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid #075b3d;font-size:15pt;color:#075b3d;text-transform:none}.print-head span{font-size:12pt}
+  .reports .panel{box-shadow:none!important;border:0!important;padding:0!important;margin:0 0 16px!important;background:#fff!important}.reports *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .profit-cards{grid-template-columns:1fr 1fr}.age-matrix{display:block!important}.reports tr,.owe-person li,.profit-card{break-inside:avoid}.statement thead th:first-child{color:transparent!important}
+  .mobile-page-content{padding:0!important}}
+.phone-only{display:none}
+@media(max-width:760px){
+  .reports .tax-tabs{flex-wrap:wrap;overflow:visible}.reports .hint{display:none}
+  .statement thead th:not(:first-child){white-space:normal}.statement td:not(:first-child),.statement th:not(:first-child){font-size:12px;padding-inline:3px}.statement .left-over td:not(:first-child){font-size:13px}
+  .statement .line button{padding-left:15px;position:relative}.statement .line button::before{position:absolute;left:0}
+  .statement .detail li{grid-template-columns:1fr auto;gap:2px 10px}.statement .detail li span:first-child{grid-column:1/-1;font-size:12px}
+  .phone-only{display:block}.month-table td small.phone-only{margin-top:3px;color:#5e6c63;font-weight:500;font-size:11px}
+  .month-table td:nth-child(2),.month-table th:nth-child(2),.month-table td:nth-child(3),.month-table th:nth-child(3){display:none}
+  .month-table .bar-cell{display:table-cell;width:24%;min-width:60px;padding-left:8px}
+}
+@media print{.month-table{break-inside:avoid}.statement .line button::before{display:none!important}.reports .phone-only{display:none!important}.month-table td:nth-child(2),.month-table th:nth-child(2),.month-table td:nth-child(3),.month-table th:nth-child(3){display:table-cell!important}.ageing h3{break-after:avoid}}
+@media screen and (max-width:760px){
+  .month-table table,.month-table tbody{display:block}.month-table thead{display:none}
+  .month-table tr{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:9px 4px;border-bottom:1px solid var(--line)}.month-table td{border:0!important;padding:2px 4px!important;background:none!important}
+  .month-table tr.picked{background:var(--mint-soft);border-radius:9px}.month-table .bar-cell{grid-column:1/-1;width:auto!important;padding:5px 4px 3px!important}.month-table .bar,.month-table .bar i{height:9px}.month-table .bar.split::before{top:-2px;bottom:-2px}
+}

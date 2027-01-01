@@ -1,149 +1,164 @@
-import { useMemo, useState, useEffect } from "react";
-import { taxYearRange, todayIso } from "@/lib/tax";
-import { useYear } from "@/lib/YearContext";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
+import { useSupplierBills } from "@/components/SupplierBills";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
+import { useYear } from "@/lib/YearContext";
 import { formatCurrency } from "@/lib/format";
-import { businessIncomeAndFees, classifiedAmount, expenseTotals, transactionParts } from "@/lib/splitTransactions";
-import { Link } from "@tanstack/react-router";
-import { useSupplierBills } from "@/components/SupplierBills";
-import { listReceipts, downloadReceipt, getReceiptDetails } from "@/lib/api";
+import { ageing, BUCKETS, categoryName, FEES, statement, yearMonths } from "@/lib/statement";
+import { classifiedAmount, transactionParts } from "@/lib/splitTransactions";
+import { inTaxYear, taxYearRange, todayIso } from "@/lib/tax";
+import { bookkeeperZip, reportWorkbook } from "@/lib/reportFiles";
+import { saveFile } from "@/lib/xlsx";
 
-function csvText(rows){return "\uFEFF"+rows.map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");}
-function crc32(bytes){let crc=-1;for(const b of bytes){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xEDB88320:0);}return (crc^-1)>>>0;}
-function zipStore(files){
- const enc=new TextEncoder();const chunks=[];const central=[];let offset=0;
- const u16=n=>[n&255,(n>>>8)&255];const u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
- for(const file of files){const name=enc.encode(file.name);const data=typeof file.data==="string"?enc.encode(file.data):file.data;const crc=crc32(data);
-  const local=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...name]);
-  chunks.push(local,data);
-  
-    
-   const dir=new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...name]);
+export function ReportsPage() {
+  const { activeBusiness } = useBusinesses();
+  const { language } = useLanguage();
+  const { year, current } = useYear();
+  const en = language === "en";
+  const L = (af, english) => (en ? english : af);
+  const id = activeBusiness?.id;
+  const today = todayIso(), thisMonth = today.slice(0, 7);
+  const [view, setView] = useState("money");
+  const [month, setMonth] = useState(thisMonth);
+  const [busy, setBusy] = useState("");
+  const [problem, setProblem] = useState("");
+  useEffect(() => { setMonth(year === current ? todayIso().slice(0, 7) : "year"); }, [year, current]);
 
+  const transactionsQ = useQuery({ queryKey: ["transactions", id], enabled: Boolean(id), queryFn: () => base44.entities.Transaction.filterAll({ business_id: id }, "-date") });
+  const invoicesQ = useQuery({ queryKey: ["report-invoices", id], enabled: Boolean(id), queryFn: () => base44.entities.Invoice.filterAll({ business_id: id }, "-issue_date") });
+  const paidQ = useQuery({ queryKey: ["report-customer-payments", id], enabled: Boolean(id), queryFn: () => base44.entities.Payment.filterAll({ business_id: id }) });
+  const suppliersQ = useQuery({ queryKey: ["suppliers", id], enabled: Boolean(id), queryFn: () => base44.entities.Supplier.filter({ business_id: id }, "name") });
+  const accountsQ = useQuery({ queryKey: ["accounts", id], enabled: Boolean(id), queryFn: () => base44.entities.Account.filter({ business_id: id }, "name") });
+  const bills = useSupplierBills(id);
 
-  central.push(dir);offset+=local.length+data.length;
- }
- const centralSize=central.reduce((n,x)=>n+x.length,0);const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);
- return new Blob([...chunks,...central,end],{type:"application/zip"});
+  const months = useMemo(() => yearMonths(year), [year]);
+  const transactions = useMemo(() => (transactionsQ.data || []).filter((tx) => inTaxYear(tx.date, year)), [transactionsQ.data, year]);
+  const soFar = year === current ? months.filter((key) => key <= thisMonth) : months;
+  const whole = month === "year" || !months.includes(month);
+  const ytdMonths = whole ? soFar : months.slice(0, months.indexOf(month) + 1);
+  const one = useMemo(() => statement(transactions, whole ? ytdMonths : [month]), [transactions, month, whole, ytdMonths.join()]);
+  const total = useMemo(() => statement(transactions, ytdMonths), [transactions, ytdMonths.join()]);
+  const perMonth = useMemo(() => months.map((key) => ({ key, ...statement(transactions, [key]) })), [transactions, months]);
+
+  const owedToMe = useMemo(() => {
+    const paid = new Map();
+    for (const row of paidQ.data || []) paid.set(row.invoice_id, (paid.get(row.invoice_id) || 0) + Number(row.amount || 0));
+    return ageing((invoicesQ.data || []).filter((x) => !["paid", "draft", "cancelled"].includes(x.status)).map((x) => ({ id: x.id, who: x.customer_name || L("Kliënt", "Customer"), number: x.number || x.invoice_number, due_date: x.due_date, issue_date: x.issue_date, total: Number(x.total || 0), remaining: Math.max(0, Number(x.total || 0) - Math.max(Number(x.amount_paid || 0), paid.get(x.id) || 0)) })).filter((x) => x.remaining > 0), today);
+  }, [invoicesQ.data, paidQ.data, today, language]);
+  const suppliers = new Map((suppliersQ.data || []).map((row) => [row.id, row.name]));
+  const iOwe = ageing(bills.open.map((x) => ({ id: x.id, who: suppliers.get(x.supplier_id) || L("Verskaffer", "Supplier"), number: x.bill_number, due_date: x.due_date, issue_date: x.issue_date, total: Number(x.total || 0), remaining: x.remaining })), today);
+
+  if (!activeBusiness) return <main className="page-wrap"><h1>{L("Verslae", "Reports")}</h1><p>{L("Skep eers 'n besigheid.", "Create a business first.")}</p></main>;
+
+  const locale = en ? "en-ZA" : "af-ZA";
+  const monthName = (key, style = "long") => new Intl.DateTimeFormat(locale, { month: style }).format(new Date(`${key}-01T00:00:00`));
+  const withYear = (key) => `${monthName(key)} ${key.slice(0, 4)}`;
+  const day = (value) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${value}T00:00:00`));
+  const range = taxYearRange(year);
+  const yearTitle = L(`Hele jaar ${year}`, `Whole year ${year}`);
+  const yearText = year === current ? L("Jaar tot nou", "Year so far") : L("Hele jaar", "Whole year");
+  const ytdText = whole ? yearText : L(`Jaar tot einde ${monthName(month)}`, `Year to end of ${monthName(month)}`);
+  const loading = transactionsQ.isLoading || invoicesQ.isLoading || paidQ.isLoading || suppliersQ.isLoading || bills.isLoading;
+  const error = transactionsQ.error || invoicesQ.error || paidQ.error || suppliersQ.error || bills.error;
+  const own = transactions.filter((x) => ytdMonths.includes(String(x.date).slice(0, 7)) && x.account_id).reduce((sum, x) => { sum[x.direction === "in" ? "in" : "out"] += classifiedAmount(x, "personal"); return sum; }, { in: 0, out: 0 });
+  const unsure = transactions.filter((x) => transactionParts(x).some((part) => part.classification === "uncertain")).length;
+  const slug = activeBusiness.name.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "") || "Besigheid";
+
+  const run = (name, job) => async () => { setBusy(name); setProblem(""); try { await job(); } catch (issue) { setProblem(issue.message); } finally { setBusy(""); } };
+  const workbook = () => reportWorkbook({ en, business: activeBusiness.name, year, range, months, perMonth, transactions, accounts: accountsQ.data || [], owedToMe, iOwe, today });
+  const excel = run("excel", async () => saveFile(workbook(), `Biz-Snapshot-${slug}-${year}.xlsx`));
+  const zip = run("zip", async () => saveFile(await bookkeeperZip({ business: activeBusiness, year, range, months, perMonth, transactions, accounts: accountsQ.data || [], workbook: workbook() }), `Biz-Snapshot-${slug}-${L("boekhouer", "bookkeeper")}-${year}.zip`));
+  const tabs = [["money", L("My geld", "My money")], ["tome", L("Wie skuld my?", "Who owes me?")], ["byme", L("Wie skuld ek?", "Who do I owe?")], ["files", L("Vir my boekhouer", "For my bookkeeper")]];
+  const printTitle = view === "money" ? (whole ? `${yearTitle}` : withYear(month)) : `${tabs.find(([key]) => key === view)[1]} · ${day(today)}`;
+
+  return <main className="page-wrap reports">
+    <header className="page-heading"><div><p className="eyebrow">{L("VERSLAE", "REPORTS")}</p><h1>{L("Hoe gaan dit met jou besigheid?", "How is your business doing?")}</h1><p className="muted">{L("Kyk wat ingekom het, wat uitgegaan het en wat oorgebly het.", "See what came in, what went out and what is left.")}</p></div></header>
+    <div className="tax-tabs" role="tablist">{tabs.map(([key, text]) => <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => setView(key)}>{text}</button>)}</div>
+    {problem && <p className="error-note">{problem}</p>}
+    {loading ? <p className="loading-card">{L("Laai jou verslag…", "Loading your report…")}</p> : error ? <p className="error-note">{error.message}</p> : <div className="report-print">
+      <div className="print-head"><strong>{activeBusiness.name}</strong><span>{printTitle}</span></div>
+
+      {view === "money" && <>
+        <div className="month-picker" role="group" aria-label={L("Kies 'n maand", "Choose a month")}>
+          <button type="button" aria-pressed={whole} className={whole ? "active wide" : "wide"} onClick={() => setMonth("year")}>{yearText}</button>
+          {months.map((key) => <button key={key} type="button" aria-pressed={month === key} title={withYear(key)} disabled={!soFar.includes(key)} className={month === key ? "active" : ""} onClick={() => setMonth(key)}>{monthName(key, "short").replace(".", "")}</button>)}
+        </div>
+
+        <section className="profit-cards">
+          {!whole && <Profit label={withYear(month)} data={one} L={L} />}
+          <Profit label={ytdText} data={total} L={L} second={!whole} />
+        </section>
+        {unsure > 0 && <p className="check-note no-print">{unsure === 1 ? L("1 transaksie is as Onseker gemerk en tel nie hier nie.", "1 transaction is marked Uncertain and is not counted here.") : L(`${unsure} transaksies is as Onseker gemerk en tel nie hier nie.`, `${unsure} transactions are marked Uncertain and are not counted here.`)} <Link to="/transaksies" className="text-button">{L("Maak dit reg", "Fix it")}</Link></p>}
+
+        <section className="panel statement">
+          <div className="panel-heading"><h2>{whole ? yearTitle : withYear(month)}</h2><Actions L={L} busy={busy} excel={excel} /></div>
+          <table><thead><tr><th><span className="hint">{L("Klik op 'n reël om meer te sien", "Click a line to see more")}</span></th>{!whole && <th>{monthName(month)}</th>}<th>{ytdText}</th></tr></thead>
+            <Lines title={L("Wat het ingekom", "What came in")} part="in" one={one} total={total} whole={whole} sum="income" sumText={L("Totaal wat ingekom het", "Total that came in")} en={en} L={L} empty={L("Niks het ingekom nie", "Nothing came in")} />
+            <Lines title={L("Wat het uitgegaan", "What went out")} part="out" one={one} total={total} whole={whole} sum="costs" sumText={L("Totaal wat uitgegaan het", "Total that went out")} en={en} L={L} empty={L("Niks het uitgegaan nie", "Nothing went out")} />
+            <tbody><tr className="left-over"><th>{L("Wat het oorgebly (wins)", "What is left (profit)")}</th>{!whole && <td>{formatCurrency(one.profit)}</td>}<td>{formatCurrency(total.profit)}</td></tr></tbody>
+          </table>
+          {own.in + own.out > 0 && <p className="micro-note">{L("Jou persoonlike geld tel nie hier nie.", "Your personal money is not counted here.")} {ytdText}: {L("ingesit", "put in")} {formatCurrency(own.in)}, {L("uitgehaal", "taken out")} {formatCurrency(own.out)}.</p>}
+        </section>
+
+        <MonthTable months={perMonth} soFar={soFar} picked={month} onPick={setMonth} name={withYear} L={L} />
+      </>}
+
+      {view === "tome" && <Ageing data={owedToMe} L={L} day={day} busy={busy} excel={excel} title={L("Kliënte wat my nog moet betaal", "Customers who still have to pay me")} who={L("Kliënt", "Customer")} none={L("Niemand skuld jou nou geld nie.", "Nobody owes you money right now.")} sentence={L(`Kliënte skuld jou altesaam ${formatCurrency(owedToMe.total)}.`, `Customers owe you ${formatCurrency(owedToMe.total)} in total.`)} link={<Link to="/fakture" className="text-button no-print">{L("Gaan na Fakture", "Go to Invoices")}</Link>} />}
+      {view === "byme" && <Ageing data={iOwe} L={L} day={day} busy={busy} excel={excel} title={L("Verskaffers wat ek nog moet betaal", "Suppliers I still have to pay")} who={L("Verskaffer", "Supplier")} none={L("Jy skuld nou geen verskaffer geld nie.", "You do not owe any supplier right now.")} sentence={L(`Jy skuld verskaffers altesaam ${formatCurrency(iOwe.total)}.`, `You owe suppliers ${formatCurrency(iOwe.total)} in total.`)} link={<Link to="/verskaffers" className="text-button no-print">{L("Gaan na Verskaffers", "Go to Suppliers")}</Link>} />}
+
+      {view === "files" && <section className="panel"><h2>{L("Alles vir jou boekhouer, in een lêer", "Everything for your bookkeeper, in one file")}</h2>
+        <p className="muted">{L(`Vir ${day(range.from)} tot ${day(range.to)}. Kies 'n ander jaar bo-aan.`, `For ${day(range.from)} to ${day(range.to)}. Choose another year at the top.`)}</p>
+        <ul className="plain-list"><li>{L("Jou Excel-verslag met elke maand", "Your Excel report with every month")}</li><li>{L("Al jou transaksies", "All your transactions")}</li><li>{L("Die strokies wat jy opgelaai het", "The receipts you uploaded")}</li></ul>
+        <div className="form-actions"><button className="primary-button" type="button" onClick={zip} disabled={Boolean(busy) || !transactions.length}>{busy === "zip" ? L("Maak gereed…", "Preparing…") : L("Laai alles af (ZIP)", "Download everything (ZIP)")}</button></div>
+        {!transactions.length && <p className="micro-note">{L(`Geen transaksies vir ${year} nie.`, `No transactions for ${year}.`)}</p>}
+      </section>}
+    </div>}
+  </main>;
 }
-function outstanding(invoice){return Math.max(0,Number(invoice.total||0)-Number(invoice.amount_paid||0));}
-function overdue(date){return Boolean(date)&&date<new Date().toISOString().slice(0,10);}
-export function ReportsPage(){
- const {activeBusiness}=useBusinesses();const {language,t}=useLanguage();const id=activeBusiness?.id;
- const now=new Date();const startYear=now.getMonth()+1>=3?now.getFullYear():now.getFullYear()-1;
- const [from,setFrom]=useState(startYear+"-03-01");const [to,setTo]=useState(todayIso());
- const {year,current}=useYear();const fyStart=year-1;const {from:fyFrom,to:fyTo}=taxYearRange(year);
- useEffect(()=>{setFrom(fyFrom);setTo(year===current?todayIso():fyTo);},[year,current,fyFrom,fyTo]);
- const yearTxQ=useQuery({queryKey:["report-financial-year",id,fyFrom,fyTo],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filterAll({business_id:id,date:{$gte:fyFrom,$lte:fyTo}},"date")});
- const txQ=useQuery({queryKey:["report-transactions",id,from,to],enabled:Boolean(id),queryFn:()=>base44.entities.Transaction.filterAll({business_id:id,date:{$gte:from,$lte:to}},"date")});
- const invoicesQ=useQuery({queryKey:["report-invoices",id],enabled:Boolean(id),queryFn:()=>base44.entities.Invoice.filter({business_id:id},"-issue_date")});
- const customerPaymentsQ=useQuery({queryKey:["report-customer-payments",id],enabled:Boolean(id),queryFn:()=>base44.entities.Payment.filter({business_id:id})});
- const suppliersQ=useQuery({queryKey:["report-suppliers",id],enabled:Boolean(id),queryFn:()=>base44.entities.Supplier.filter({business_id:id},"name")});
- const supplierQ=useSupplierBills(id);const supplierBills=supplierQ.open;
- const accountsQ=useQuery({queryKey:["report-accounts",id],enabled:Boolean(id),queryFn:()=>base44.entities.Account.filter({business_id:id},"name")});
- const transactions=txQ.data||[];const suppliers=suppliersQ.data||[];const supplierNames=useMemo(()=>new Map(suppliers.map(x=>[x.id,x.name])),[suppliers]);
- const customerPayments=customerPaymentsQ.data||[];
- const customerPaidByInvoice=new Map();for(const payment of customerPayments){customerPaidByInvoice.set(payment.invoice_id,(customerPaidByInvoice.get(payment.invoice_id)||0)+Number(payment.amount||0));}
- const customersOutstanding=(invoicesQ.data||[]).map(invoice=>{const paid=Math.max(Number(invoice.amount_paid||0),customerPaidByInvoice.get(invoice.id)||0);return {...invoice,paid,remaining:Math.max(0,Number(invoice.total||0)-paid)};}).filter(x=>!["paid","draft","cancelled"].includes(x.status)&&x.remaining>0);
- const yearTransactions=yearTxQ.data||[];
- const monthlyRows=useMemo(()=>{
-  const rows=Array.from({length:12},(_,i)=>({month:new Date(fyStart,2+i,1).toLocaleDateString(language==="en"?"en-ZA":"af-ZA",{month:"long"}),income:0,expenses:0,fees:0}));
-  for(const tx of yearTransactions){
-   const d=new Date(String(tx.date||"")+"T12:00:00");const index=(d.getFullYear()-fyStart)*12+d.getMonth()-2;
-   if(index<0||index>11)continue;
-   for(const part of transactionParts(tx)){
-    if(part.classification!=="business")continue;
-    if(tx.direction==="in")rows[index].income+=Number(part.amount||0);
-    if(tx.direction==="out")rows[index].expenses+=Number(part.amount||0);
-   }
-   if(tx.direction==="in"&&Number(tx.amount)>0)rows[index].fees+=Number(tx.fees||0)*(classifiedAmount(tx,"business")/Number(tx.amount));
-  }
-  return rows.map(row=>({...row,profit:row.income-row.expenses-row.fees}));
- },[yearTransactions,fyStart,language]);
- const yearTotals=useMemo(()=>monthlyRows.reduce((a,r)=>({income:a.income+r.income,expenses:a.expenses+r.expenses,fees:a.fees+r.fees,profit:a.profit+r.profit}),{income:0,expenses:0,fees:0,profit:0}),[monthlyRows]);
- const annualCategoryRows=useMemo(()=>{const m=new Map();for(const tx of yearTransactions)for(const part of transactionParts(tx)){if(part.classification!=="business")continue;const key=(tx.direction||"")+"|"+(part.category||"Ongekategoriseer");m.set(key,(m.get(key)||0)+Number(part.amount||0));}return [...m].map(([key,amount])=>{const i=key.indexOf("|");return {direction:key.slice(0,i),category:key.slice(i+1),amount};}).sort((a,b)=>b.amount-a.amount);},[yearTransactions]);
- const monthlyCategoryRows=useMemo(()=>{const rows=[];for(let i=0;i<12;i++){const monthDate=new Date(fyStart,2+i,1);const monthKey=monthDate.getFullYear()+"-"+String(monthDate.getMonth()+1).padStart(2,"0");const totals=new Map();for(const tx of yearTransactions){if(String(tx.date||"").slice(0,7)!==monthKey)continue;for(const part of transactionParts(tx)){if(part.classification!=="business")continue;const key=(tx.direction||"")+"|"+(part.category||"Ongekategoriseer");totals.set(key,(totals.get(key)||0)+Number(part.amount||0));}}for(const [key,amount] of totals){const split=key.indexOf("|");rows.push({month:monthDate.toLocaleDateString(language==="en"?"en-ZA":"af-ZA",{month:"long"}),direction:key.slice(0,split),category:key.slice(split+1),amount});}}return rows;},[yearTransactions,fyStart,language]);
- const [zipping,setZipping]=useState(false);
- async function downloadBookkeeperZip(){
-  setZipping(true);
-  try{
-   const accounts=new Map((accountsQ.data||[]).map(a=>[a.id,a.name]));
-   const headers=["Datum","Beskrywing","Kategorie","Klassifikasie","Geld in/uit","Bedrag","Rekening"];
-   const rows=yearTransactions.flatMap(tx=>transactionParts(tx).map(part=>[tx.date,tx.description||tx.party,part.category,part.classification,tx.direction==="in"?"Geld In":tx.direction==="out"?"Geld Uit":tx.direction,Number(part.amount||0).toFixed(2),accounts.get(tx.account_id)||""]));
-   const monthly=[["Maand","Inkomste","Uitgawes","Fooie","Netto wins"],...monthlyRows.map(r=>[r.month,r.income.toFixed(2),r.expenses.toFixed(2),r.fees.toFixed(2),r.profit.toFixed(2)])];
-   const categories=[["Rigting","Kategorie","Bedrag"],...annualCategoryRows.map(r=>[r.direction==="in"?"Geld In":"Geld Uit",r.category,r.amount.toFixed(2)])];
-   const monthlyCategories=[["Maand","Rigting","Kategorie","Bedrag"],...monthlyCategoryRows.map(r=>[r.month,r.direction==="in"?"Geld In":"Geld Uit",r.category,r.amount.toFixed(2)])];
-   const summary=["Biz Snapshot SA – Boekhouer-pakket",`Besigheid: ${activeBusiness?.name||""}`,`Finansiële jaar: ${fyFrom} tot ${fyTo}`,"",`Besigheidsinkomste: ${yearTotals.income.toFixed(2)}`,`Besigheidsuitgawes: ${yearTotals.expenses.toFixed(2)}`,`Fooie: ${yearTotals.fees.toFixed(2)}`,`Netto wins: ${yearTotals.profit.toFixed(2)}`].join("\r\n");
-   const receiptResult=await listReceipts({businessId:id,from:fyFrom,to:fyTo});
-   const receiptFiles=receiptResult.data||[];const missing=[];let receiptFilesIncluded=0;
-   const files=[{name:"00-opsomming.txt",data:summary},{name:"01-transaksies.csv",data:csvText([headers,...rows])},{name:"02-maandelikse-verslag.csv",data:csvText(monthly)},{name:"03-kategorie-opsomming.csv",data:csvText(categories)},
-    {name:"04-maandelikse-kategoriee.csv",data:csvText(monthlyCategories)}];
-   const receiptDetailsRows=[["Strokie","Transaksie","Verskaffer","Datum","Subtotaal","BTW","Totaal","Kategorie","Toegeken"]];
-   for(const receipt of receiptFiles){
-    try{const blob=await downloadReceipt(receipt.id);const bytes=new Uint8Array(await blob.arrayBuffer());const safe=String(receipt.file_name||"strokie").replace(/[^a-zA-Z0-9._-]+/g,"-");files.push({name:`strokies/${receipt.date||"datum"}-${String(receipt.transaction_id||"").slice(-6)}-${safe}`,data:bytes});receiptFilesIncluded++;}
-    catch(error){missing.push(`${receipt.file_name} (transaksie ${receipt.transaction_id}): ${error.message}`);}
-    try{const detail=await getReceiptDetails(receipt.id);if(detail){for(const allocation of (detail.allocations||[])){receiptDetailsRows.push([receipt.file_name,receipt.transaction_id,detail.supplier,detail.receipt_date,(Number(detail.subtotal_cents||0)/100).toFixed(2),(Number(detail.vat_cents||0)/100).toFixed(2),(Number(detail.total_cents||0)/100).toFixed(2),allocation.category,(Number(allocation.amount_cents||0)/100).toFixed(2)]);}}}
-    catch(error){missing.push(`Besonderhede vir ${receipt.file_name}: ${error.message}`);}
-   }
-   if(receiptDetailsRows.length>1)files.push({name:"05-strokie-besonderhede-en-verdelings.csv",data:csvText(receiptDetailsRows)});
-   const manifest=["BIZ SNAPSHOT SA – ZIP MANIFEST",`Besigheid: ${activeBusiness?.name||""}`,`Finansiële jaar: ${fyFrom} tot ${fyTo}`,`Transaksies uitgevoer: ${yearTransactions.length}`,`Strokies gevind: ${receiptFiles.length}`,`Strokies suksesvol ingesluit: ${receiptFilesIncluded}`,`Strokies ontbreek: ${missing.length}`,...(missing.length?["","STROKIES WAT NIE INGESLUIT KON WORD NIE:",...missing]:[]),...(receiptFiles.length?[]:["Geen opgelaaide strokies vir hierdie finansiële jaar gevind nie."])].join("\r\n");
-   files.push({name:"MANIFEST-LEES-EERS.txt",data:manifest});
-   const blob=zipStore(files);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`biz-snapshot-boekhouer-${fyStart}-${fyStart+1}.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  }finally{setZipping(false);}
- }
 
- const {income,fees}=businessIncomeAndFees(transactions);const costs=expenseTotals(transactions).business;
- const categoryRows=useMemo(()=>{const m=new Map();for(const tx of transactions)for(const part of transactionParts(tx)){if(part.classification!=="business")continue;const k=tx.direction+"|"+part.category;m.set(k,(m.get(k)||0)+Number(part.amount||0));}return [...m].map(([k,amount])=>{const i=k.indexOf("|");return {direction:k.slice(0,i),category:k.slice(i+1),amount};}).sort((a,b)=>b.amount-a.amount);},[transactions]);
- function download(){
-  const accounts=new Map((accountsQ.data||[]).map(a=>[a.id,a.name]));const header=["Date","Description","Category","Classification","Direction","Amount","Account"];
-  const lines=transactions.flatMap(tx=>transactionParts(tx).map(part=>[tx.date,tx.description||tx.party,part.category,part.classification,tx.direction,Number(part.amount||0).toFixed(2),accounts.get(tx.account_id)||""]));
-  const csv=[header,...lines].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
-  const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="biz-snapshot-"+from+"-to-"+to+".csv";a.click();URL.revokeObjectURL(url);
- }
- if(!activeBusiness)return <main className="page-wrap"><h1>{t("reports.title")}</h1><p>Skep eers 'n besigheid.</p></main>;
- const loading=txQ.isLoading||invoicesQ.isLoading||customerPaymentsQ.isLoading||suppliersQ.isLoading||supplierQ.isLoading||accountsQ.isLoading;
- const error=[txQ.error,invoicesQ.error,customerPaymentsQ.error,suppliersQ.error,supplierQ.error,accountsQ.error].find(Boolean);
- return <main className="page-wrap"><style>{`@media print{@page{size:auto;margin:12mm}body *{visibility:hidden!important}.report-year-panel,.report-year-panel *{visibility:visible!important}.report-year-panel{position:absolute!important;left:0!important;top:0!important;width:100%!important;box-shadow:none!important;border:0!important}.report-year-panel button,.report-year-panel .form-actions,.report-year-panel .micro-note{display:none!important}.report-year-panel .table-wrap{overflow:visible!important}.report-year-panel table{width:100%!important;font-size:9pt!important}body{background:#fff!important}}`}</style>
-  <header className="page-heading"><div><p className="eyebrow">{language === "en" ? "REPORTS" : "VERSLAE"}</p><h1>{t("reports.title")}</h1><p className="muted">{t("reports.subtitle")}</p></div></header>
-  <section className="panel"><div className="panel-heading"><h2>{t("reports.financial")}</h2><button className="primary-button" type="button" onClick={download} disabled={!transactions.length}>Laai CSV af</button></div>
-   <div className="form-grid"><label>Van<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Tot<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
-   {loading?<p className="loading-card">{t("reports.loading")}</p>:<><div className="stats-grid compact-stats"><Stat label="Besigheidsinkomste" value={income}/><Stat label="Fooie" value={fees}/><Stat label="Besigheidsuitgawes" value={costs}/><Stat label="Netto" value={income-fees-costs} highlight/></div>
-    <div className="record-list">{categoryRows.slice(0,12).map(x=><div className="record-row" key={x.direction+"-"+x.category}><div><strong>{x.category}</strong><small>{x.direction==="in"?"Geld In":"Geld Uit"}</small></div><b>{x.direction==="in"?"+":"−"}{formatCurrency(x.amount)}</b></div>)}</div></>}
-   {error&&<p className="error-note">Verslagdata kon nie volledig laai nie: {error.message}</p>}
-  </section>
-  <section className="panel report-year-panel">
-   <div className="panel-heading"><div><h2>{language==="en"?"Financial year summary":"Finansiële jaaropsomming"}</h2><p className="muted">{fyFrom} – {fyTo} · {language==="en"?"March to February":"Maart tot Februarie"}</p></div><button className="primary-button" type="button" onClick={()=>window.print()}>{language==="en"?"Print / Save PDF":"Druk / Stoor as PDF"}</button></div>
-   {yearTxQ.isLoading?<p className="loading-card">{t("reports.loading")}</p>:yearTxQ.error?<p className="error-note">{yearTxQ.error.message}</p>:<>
-    <div className="stats-grid compact-stats"><Stat label={language==="en"?"Business income":"Besigheidsinkomste"} value={yearTotals.income}/><Stat label={language==="en"?"Business expenses":"Besigheidsuitgawes"} value={yearTotals.expenses}/><Stat label={language==="en"?"Fees":"Fooie"} value={yearTotals.fees}/><Stat label={language==="en"?"Net profit":"Netto wins"} value={yearTotals.profit} highlight/></div>
-    <h3>{language==="en"?"Annual category breakdown":"Jaarlikse kategorie-opsomming"}</h3>
-    <h3>{language==="en"?"Monthly category breakdown":"Maandelikse kategorie-opsomming"}</h3>
-    <div className="table-wrap"><table className="monthly-financial-table"><thead><tr><th>{language==="en"?"Month":"Maand"}</th><th>{language==="en"?"Direction":"Rigting"}</th><th>{language==="en"?"Category":"Kategorie"}</th><th>{language==="en"?"Amount":"Bedrag"}</th></tr></thead><tbody>{monthlyCategoryRows.map((r,i)=><tr key={r.month+"-"+r.direction+"-"+r.category+"-"+i}><td>{r.month}</td><td>{r.direction==="in"?(language==="en"?"Income":"Geld In"):(language==="en"?"Expense":"Geld Uit")}</td><td>{r.category}</td><td className="money">{formatCurrency(r.amount)}</td></tr>)}</tbody></table></div>
-    <div className="record-list">{annualCategoryRows.map((r,i)=><div className="record-row" key={r.direction+"-"+r.category}><div><strong>{r.category}</strong><small>{r.direction==="in"?"Geld In":"Geld Uit"}</small></div><b>{formatCurrency(r.amount)}</b></div>)}</div>
-    <div className="form-actions"><button className="primary-button" type="button" onClick={downloadBookkeeperZip} disabled={yearTxQ.isLoading||zipping||!yearTransactions.length}>{zipping?(language==="en"?"Preparing ZIP…":"Berei ZIP voor…"):(language==="en"?"Download bookkeeper ZIP":"Laai boekhouer-ZIP af")}</button></div>
-    <p className="micro-note">{language==="en"?"Important: transaction and report files are included. Receipts attached to transactions and successfully uploaded to secure V2 storage are included; any missing receipt files are listed in the ZIP manifest.":"Belangrik: transaksies en verslaglêers is ingesluit. Strokies wat aan transaksies geheg en suksesvol na veilige V2-berging opgelaai is, word ingesluit; enige ontbrekende strokies word in die ZIP-manifes aangedui."}</p>
-    <div className="table-wrap"><table className="monthly-financial-table"><thead><tr><th>{language==="en"?"Month":"Maand"}</th><th>{language==="en"?"Income":"Inkomste"}</th><th>{language==="en"?"Expenses":"Uitgawes"}</th><th>{language==="en"?"Fees":"Fooie"}</th><th>{language==="en"?"Profit":"Wins"}</th></tr></thead><tbody>
-     {monthlyRows.map((r,i)=><tr key={i}><td>{r.month}</td><td>{formatCurrency(r.income)}</td><td>{formatCurrency(r.expenses)}</td><td>{formatCurrency(r.fees)}</td><td className="money">{formatCurrency(r.profit)}</td></tr>)}
-     <tr className="report-total-row"><th>{language==="en"?"Financial year total":"Finansiële jaartotaal"}</th><th>{formatCurrency(yearTotals.income)}</th><th>{formatCurrency(yearTotals.expenses)}</th><th>{formatCurrency(yearTotals.fees)}</th><th>{formatCurrency(yearTotals.profit)}</th></tr>
-    </tbody></table></div>
-   </>}
-  </section>
-  <section className="panel"><div className="panel-heading"><div><h2>{t("reports.customerOutstanding")}</h2><p className="muted">{t("reports.customerNote")}</p></div><span className="count-pill">{customersOutstanding.length} fakture</span></div>
-   {invoicesQ.isLoading?<p>{language === "en" ? "Loading outstanding customer invoices…" : "Laai kliënte se uitstaande fakture…"}</p>:invoicesQ.error?<p className="error-note">{invoicesQ.error.message}</p>:!customersOutstanding.length?<p className="empty-state">Geen kliëntefakture is tans uitstaande nie.</p>:
-    <div className="table-wrap"><table><thead><tr><th>Kliënt</th><th>Faktuur</th><th>Vervaldatum</th><th>Status</th><th>Faktuurbedrag</th><th>Betaal</th><th>Uitstaande</th></tr></thead><tbody>
-     {customersOutstanding.map(x=><tr key={x.id}><td>{x.customer_name||x.customer_id||"Kliënt"}</td><td>{x.number||x.invoice_number}</td><td>{x.due_date||"—"}</td><td>{overdue(x.due_date)?"Agterstallig":x.paid>0?"Gedeeltelik betaal":"Onbetaal"}</td><td>{formatCurrency(x.total)}</td><td>{formatCurrency(x.paid)}</td><td className="money">{formatCurrency(x.remaining)}</td></tr>)}
-    </tbody></table></div>}
-   {!!customersOutstanding.length&&<p className="micro-note">Totale uitstaande kliëntebedrag: <strong>{formatCurrency(customersOutstanding.reduce((s,x)=>s+x.remaining,0))}</strong>. Betalings verminder die faktuurbalans.</p>}
-  </section>
-  <section className="panel"><div className="panel-heading"><div><h2>{t("reports.supplierOutstanding")}</h2><p className="muted">{t("reports.supplierNote")}</p></div><span className="count-pill">{supplierBills.length} fakture</span></div>
-   {supplierQ.isLoading?<p>{language === "en" ? "Loading supplier bills…" : "Laai verskafferfakture…"}</p>:supplierQ.error?<p className="error-note">{supplierQ.error.message}</p>:!supplierBills.length?<p className="empty-state">{language==="en"?"No outstanding supplier invoices.":"Geen uitstaande verskafferfakture nie."}</p>:
-    <div className="table-wrap"><table><thead><tr><th>{t("reports.supplier")}</th><th>{t("reports.invoice")}</th><th>{t("reports.due")}</th><th>{t("reports.status")}</th><th>{t("reports.amount")}</th><th>{t("reports.paid")}</th><th>{t("reports.remaining")}</th></tr></thead><tbody>
-     {supplierBills.map(x=><tr key={x.id}><td>{supplierNames.get(x.supplier_id)||"Verskaffer"}</td><td>{x.bill_number}</td><td>{x.due_date||"—"}</td><td>{overdue(x.due_date)?"Agterstallig":x.paid>0?"Gedeeltelik betaal":"Onbetaal"}</td><td>{formatCurrency(x.total)}</td><td>{formatCurrency(x.paid)}</td><td className="money">{formatCurrency(x.remaining)}</td></tr>)}
-    </tbody></table></div>}
-   <p><Link to="/verskaffers" className="text-button">{language==="en"?"Add or pay supplier invoices under Suppliers":"Voeg verskafferfakture by of betaal dit by Verskaffers"}</Link></p>
-  </section>
- </main>;
+function Actions({ L, busy, excel }) {
+  return <div className="report-actions no-print"><button type="button" className="secondary-button" onClick={() => window.print()}>{L("Druk of stoor as PDF", "Print or save as PDF")}</button><button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={excel}>{busy === "excel" ? L("Maak gereed…", "Preparing…") : L("Laai af in Excel", "Download in Excel")}</button></div>;
 }
-function Stat({label,value,highlight}){return <article className={highlight?"stat-card highlight":"stat-card"}><small>{label}</small><strong>{formatCurrency(value)}</strong></article>}
+function Profit({ label, data, L, second }) {
+  const loss = data.profit < 0;
+  return <article className={`profit-card${loss ? " loss" : ""}${second ? " second" : ""}`}><small>{label}</small><p>{loss ? L("Verlies", "Loss") : L("Wins", "Profit")}</p><strong>{formatCurrency(Math.abs(data.profit))}</strong>
+    <span>{formatCurrency(data.income)} {L("in", "in")} · {formatCurrency(data.costs)} {L("uit", "out")}</span></article>;
+}
+function Lines({ title, part, one, total, whole, sum, sumText, en, L, empty }) {
+  const [open, setOpen] = useState("");
+  const rows = total[part], shown = new Map(one[part].map((row) => [row.key, row]));
+  const name = (key) => key === FEES ? L("Fooie afgetrek (bv. PayPal)", "Fees deducted (e.g. PayPal)") : categoryName(key, en);
+  return <tbody><tr className="group"><th colSpan={whole ? 2 : 3}>{title}</th></tr>
+    {!rows.length && <tr><td className="muted" colSpan={whole ? 2 : 3}>{empty}</td></tr>}
+    {rows.map((row) => {
+      const items = (whole ? row : shown.get(row.key))?.items || [];
+      return <Fragment key={row.key}><tr className="line"><td><button type="button" aria-expanded={open === row.key} onClick={() => setOpen(open === row.key ? "" : row.key)}>{name(row.key)}</button></td>{!whole && <td>{formatCurrency(shown.get(row.key)?.amount || 0)}</td>}<td>{formatCurrency(row.amount)}</td></tr>
+        {open === row.key && <tr className="detail"><td colSpan={whole ? 2 : 3}>{!items.length ? <span>{L("Niks in hierdie maand nie.", "Nothing in this month.")}</span> : <ul>{[...items].sort((a, b) => String(b.tx.date).localeCompare(String(a.tx.date))).map((item, i) => <li key={i}><span>{String(item.tx.date).slice(0, 10)}</span><span>{item.tx.description || item.tx.party}{item.tx.party && item.tx.party !== item.tx.description ? ` · ${item.tx.party}` : ""}</span><b>{formatCurrency(item.amount)}</b></li>)}</ul>}</td></tr>}</Fragment>;
+    })}
+    <tr className="sum"><th>{sumText}</th>{!whole && <td>{formatCurrency(one[sum])}</td>}<td>{formatCurrency(total[sum])}</td></tr></tbody>;
+}
+// One row per month with a bar for what was left, so good and weak months stand out. The figures are always written next to it.
+function MonthTable({ months, soFar, picked, onPick, name, L }) {
+  const rows = months.filter((row) => soFar.includes(row.key));
+  const biggest = Math.max(1, ...rows.map((row) => Math.abs(row.profit)));
+  const anyLoss = rows.some((row) => row.profit < 0);
+  return <section className="panel month-table"><h2>{L("Maand vir maand", "Month by month")}</h2><p className="muted no-print">{L("Klik op 'n maand om dit hierbo te sien.", "Click a month to see it above.")}</p>
+    <div className="table-wrap"><table><thead><tr><th>{L("Maand", "Month")}</th><th>{L("In", "In")}</th><th>{L("Uit", "Out")}</th><th>{L("Oorgebly", "Left over")}</th><th className="bar-cell" aria-hidden="true" /></tr></thead><tbody>
+      {rows.map((row) => <tr key={row.key} className={picked === row.key ? "picked" : ""} title={`${name(row.key)}: ${formatCurrency(row.profit)}`}><td><button type="button" onClick={() => { onPick(row.key); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{name(row.key)}</button><small className="phone-only">{formatCurrency(row.income)} {L("in", "in")} · {formatCurrency(row.costs)} {L("uit", "out")}</small></td><td>{formatCurrency(row.income)}</td><td>{formatCurrency(row.costs)}</td><td><strong>{formatCurrency(row.profit)}</strong>{row.profit < 0 && <small>{L("Verlies", "Loss")}</small>}</td>
+        <td className="bar-cell" aria-hidden="true"><div className={anyLoss ? "bar split" : "bar"}>{row.profit !== 0 && <i className={row.profit < 0 ? "loss" : ""} style={{ width: `${Math.max(1.5, (Math.abs(row.profit) / biggest) * (anyLoss ? 50 : 100))}%` }} />}</div></td></tr>)}
+    </tbody></table></div></section>;
+}
+function Ageing({ data, L, day, busy, excel, title, who, none, sentence, link }) {
+  const names = { current: L("Nog nie laat nie", "Not late yet"), d30: L("1 tot 30 dae laat", "1 to 30 days late"), d60: L("31 tot 60 dae laat", "31 to 60 days late"), d90: L("61 tot 90 dae laat", "61 to 90 days late"), older: L("Meer as 90 dae laat", "More than 90 days late") };
+  return <section className="panel ageing"><div className="panel-heading"><div><h2>{title}</h2><p className="muted">{L("Soos dit vandag is, alle jare saam.", "As it is today, all years together.")}</p></div><Actions L={L} busy={busy} excel={excel} /></div>
+    {!data.people.length ? <p className="empty-state">{none}</p> : <>
+      <p className="owe-line"><strong>{sentence}</strong> {data.late > 0 ? L(`${formatCurrency(data.late)} daarvan is laat.`, `${formatCurrency(data.late)} of that is late.`) : L("Niks daarvan is laat nie.", "None of it is late.")}</p>
+      <div className="bucket-tiles">{BUCKETS.map((key) => <div key={key} className={data[key] > 0 ? `has ${key}` : ""}><small>{names[key]}</small><strong>{formatCurrency(data[key])}</strong></div>)}</div>
+      <div className="table-wrap age-matrix"><table><thead><tr><th>{who}</th>{BUCKETS.map((key) => <th key={key}>{names[key]}</th>)}<th>{L("Totaal", "Total")}</th></tr></thead><tbody>{data.people.map((row) => <tr key={row.who}><td><strong>{row.who}</strong></td>{BUCKETS.map((key) => <td key={key}>{row[key] ? formatCurrency(row[key]) : "–"}</td>)}<td><strong>{formatCurrency(row.total)}</strong></td></tr>)}<tr className="sum"><th>{L("Totaal", "Total")}</th>{BUCKETS.map((key) => <td key={key}>{formatCurrency(data[key])}</td>)}<td>{formatCurrency(data.total)}</td></tr></tbody></table></div>
+      <h3 className="reserve-history">{L("Elke faktuur", "Every invoice")}</h3>
+      {data.people.map((row) => <div className="owe-person" key={row.who}><header><strong>{row.who}</strong><b>{formatCurrency(row.total)}</b></header><ul>{row.items.map((item) => <li key={item.id}><span>{item.number}<small>{item.due ? `${item.due_date ? L("Betaal voor", "Due") : L("Faktuurdatum", "Invoice date")} ${day(item.due)}` : ""}</small></span><em className={item.bucket}>{item.late <= 0 ? names.current : item.late === 1 ? L("1 dag laat", "1 day late") : L(`${item.late} dae laat`, `${item.late} days late`)}</em><b>{formatCurrency(item.remaining)}</b></li>)}</ul></div>)}
+    </>}{link}</section>;
+}
