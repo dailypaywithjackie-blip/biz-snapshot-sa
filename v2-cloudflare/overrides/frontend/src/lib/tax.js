@@ -2,6 +2,7 @@
 // YEARLY UPDATE: after the Budget, add the new tax year to TAX_TABLES and the new
 // filing-season date to ITR12_DEADLINES. Never change an older year's figures.
 // Tax year N runs from 1 March N-1 to the last day of February N.
+// Last checked against sars.gov.za on 1 January 2027: brackets, rebates, thresholds, medical credits, retirement cap, dates.
 // Sources: sars.gov.za (rates of tax for individuals; tax season) and the Budget 2026 tax guide.
 
 export const TAX_TABLES = {
@@ -11,6 +12,7 @@ export const TAX_TABLES = {
     thresholds: { under65: 95750, age65: 148217, age75: 165689 },
     medical: { firstTwo: 364, additional: 246 },
     retirement: { rate: 0.275, cap: 350000 },
+    penaltyLine: 1000000,
   },
   2027: {
     brackets: [[0, 0, 0.18], [245100, 44118, 0.26], [383100, 79998, 0.31], [530200, 125599, 0.36], [695800, 185215, 0.39], [887000, 259783, 0.41], [1878600, 666339, 0.45]],
@@ -18,6 +20,7 @@ export const TAX_TABLES = {
     thresholds: { under65: 99000, age65: 153250, age75: 171300 },
     medical: { firstTwo: 376, additional: 254 },
     retirement: { rate: 0.275, cap: 430000 },
+    penaltyLine: 1800000, // Budget 2026 raises R1m to R1.8m. Until it is law, the stricter 90% is shown in between.
   },
 };
 
@@ -111,6 +114,6 @@ export function calculateTax({ year, age, salary, other, paye, retirement, medic
   return {
     incomeBefore, retirementDeduction, taxableIncome, taxBefore, rebate, medicalCredit, tax, payePaid, first, second,
     balance: tax - payePaid - amount(firstPaid) - amount(secondPaid),
-    safeShare: taxableIncome > 1000000 ? 0.8 : 0.9,
+    safeShare: taxableIncome > table.penaltyLine ? 0.8 : 0.9,
   };
 }

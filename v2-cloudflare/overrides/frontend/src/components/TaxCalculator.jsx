@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useLanguage } from "@/lib/LanguageContext";
-import { categoryName } from "@/lib/words";
+import { BIG_ITEM, categoryName } from "@/lib/words";
 import { formatCurrency } from "@/lib/format";
 import { transactionParts } from "@/lib/splitTransactions";
 import { incomeCheck } from "@/lib/incomeKind";
@@ -58,6 +58,8 @@ export function TaxCalculator({ business, businessCount, year, today, transactio
     }
     return [...totals].sort((a, b) => b[1] - a[1]);
   }, [transactions]);
+
+  const bigItems = useMemo(() => transactions.filter((tx) => tx.direction === "out").flatMap(transactionParts).filter((part) => part.classification === "business" && part.category === "Equipment" && part.amount >= BIG_ITEM).reduce((sum, part) => sum + part.amount, 0), [transactions]);
 
   const money = (key, af, en, hintAf, hintEn) => <label>{L(af, en)}<input type="number" inputMode="decimal" min="0" step="0.01" value={form[key]} onChange={set(key)} />{hintAf && <small>{L(hintAf, hintEn)}</small>}</label>;
   const rows = result ? [
@@ -116,6 +118,7 @@ export function TaxCalculator({ business, businessCount, year, today, transactio
       {typed && !finished && yearProfit < profit && <p className="error-note">{L("Jou verwagte wins is laer as wat jy reeds aangeteken het. Maak seker dit is reg.", "Your expected profit is lower than what you have already recorded. Please check it.")}</p>}
       {yearProfit < 0 && <p className="notice">{L("Die besigheid wys 'n verlies. Die app trek dit nie van jou salaris af nie, want SARS het spesiale reëls daarvoor. Kry asseblief raad.", "The business shows a loss. The app does not deduct it from your salary because SARS has special rules for this. Please get advice.")}</p>}
       <div className={result.balance >= 0 ? "tax-answer" : "tax-answer credit"}><small>{result.balance >= 0 ? L("Nog te betaal aan SARS", "Still to pay to SARS") : L("Moontlike krediet", "Possible credit")}</small><strong>{formatCurrency(Math.abs(result.balance))}</strong></div>
+      {bigItems > 0 && <p className="notice"><strong>{L("Jy het duur toerusting gekoop.", "You bought expensive equipment.")}</strong> {L(`${formatCurrency(bigItems)} se toerusting van R7 000 of meer is hier ten volle afgetrek. SARS laat jou dit gewoonlik oor 'n paar jaar aftrek, so jou belasting kan hoër wees as wat hier wys.`, `${formatCurrency(bigItems)} of equipment costing R7,000 or more is deducted in full here. SARS usually lets you deduct it over a few years, so your tax may be higher than shown here.`)}</p>}
       <h3>{L("So is dit bereken", "How this was calculated")}</h3>
       <div className="record-list tax-steps">
         <Step label={L("Salaris + wins + ander inkomste", "Salary + profit + other income")} value={result.incomeBefore} />

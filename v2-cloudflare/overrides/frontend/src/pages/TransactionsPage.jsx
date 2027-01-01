@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownLeft, ArrowUpRight, Camera, List, Plus, Trash2, Split, Pencil } from "lucide-react";
 import { CategoryInput } from "@/components/CategoryInput";
-import { appText, canonicalCategory, categoryName, EXPENSE, INCOME } from "@/lib/words";
+import { appText, BIG_ITEM, canonicalCategory, categoryName, EXPENSE, INCOME } from "@/lib/words";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
@@ -150,7 +150,7 @@ export function TransactionsPage() {
         base44.entities.Payment.filterAll({ business_id: id }),
         base44.entities.SupplierBillPayment.filterAll({ business_id: id }),
       ]);
-      if ([...paid, ...bills].some((row) => row.transaction_id === item.id)) throw new Error(language === "en" ? "This transaction belongs to an invoice payment. Deleting it here would make that invoice wrong, so the app keeps it." : "Hierdie transaksie hoort by 'n faktuurbetaling. As dit hier uitgevee word, klop daardie faktuur nie meer nie, so die app hou dit.");
+      if ([...paid, ...bills].some((row) => row.transaction_id === item.id)) throw new Error(language === "en" ? "This transaction belongs to an invoice payment, so you cannot delete it here. Go to the invoice (Clients and invoices, or Suppliers), choose Edit and remove the payment there." : "Hierdie transaksie hoort by 'n faktuurbetaling, so jy kan dit nie hier uitvee nie. Gaan na die faktuur (Klante en fakture, of Verskaffers), kies Wysig en haal die betaling daar weg.");
       return base44.entities.Transaction.delete(item.id);
     },
     onSuccess: async () => { cancelEdit(); await qc.invalidateQueries(); },
@@ -239,6 +239,7 @@ export function TransactionsPage() {
           {form.direction === "in" && !splitOn && <label className="form-field-wide">{language === "en" ? "What kind of money is this?" : "Watter soort geld is dit?"}<select value={kindOf(form)} onChange={(event) => setForm((current) => ({ ...current, ...applyKind(event.target.value, current.category) }))}>{incomeKinds(language === "en").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
           {form.direction === "in" && !splitOn && form.category === SALARY && <p className="salary-note form-field-wide">{language === "en" ? <><strong>Your salary does not count as business income.</strong> Enter your gross salary and PAYE once under SARS planning › My tax. Do not add it anywhere else.</> : <><strong>Jou salaris tel nie as besigheidsinkomste nie.</strong> Vul jou bruto salaris en PAYE een keer in by SARS-beplanning › My belasting. Moet dit nêrens anders bysit nie.</>}</p>}
           {!splitOn && !(form.direction === "in" && form.expense_type === "personal") && <label>{t("transactions.category")}<select value={form.category} onChange={(event) => update("category", event.target.value)}>{[...new Set([...(form.direction === "in" ? INCOME : EXPENSE), form.category])].map((category) => <option key={category} value={category}>{categoryName(category, language === "en")}</option>)}</select></label>}
+          {form.direction === "out" && !splitOn && form.category === "Equipment" && Number(form.amount) >= BIG_ITEM && <p className="form-field-wide micro-note own-hint">{en ? "Equipment of R7,000 or more is usually deducted over a few years for tax, not all at once. Record the full amount here and keep the receipt." : "Toerusting van R7 000 of meer word vir belasting gewoonlik oor 'n paar jaar afgetrek, nie alles op een slag nie. Teken die volle bedrag hier aan en hou die strokie."}</p>}
           {form.direction === "out" && !splitOn && <label>{t("transactions.expenseFor")}<select value={form.expense_type} onChange={(event) => update("expense_type", event.target.value)}>{classes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
           <label>{t("transactions.account")}<select required value={accountId} onChange={(event) => update("account_id", event.target.value)}>{(accounts.data || []).map((account) => <option key={account.id} value={account.id}>{appText(account.name, language === "en")}</option>)}{form.direction === "out" && <option value={OWN_ACCOUNT}>{language === "en" ? "My own account (e.g. salary account)" : "My eie rekening (bv. salarisrekening)"}</option>}</select></label>
           {form.direction === "out" && <p className={accountId === OWN_ACCOUNT ? "salary-note form-field-wide" : "form-field-wide micro-note own-hint"}>{accountId === OWN_ACCOUNT

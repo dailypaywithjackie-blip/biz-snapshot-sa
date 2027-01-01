@@ -48,6 +48,9 @@ export function appText(value, en) {
 const TYPES = { bank: ["Bankrekening", "Bank account"], savings: ["Spaarrekening", "Savings account"], cash: ["Kontant", "Cash"], investment: ["Beleggingsrekening", "Investment account"], paypal: ["PayPal", "PayPal"], credit: ["Kredietrekening", "Credit account"], other: ["Ander", "Other"] };
 export const accountType = (type, en) => (TYPES[type] || [type || "Rekening", type || "Account"])[en ? 1 : 0];
 
+// SARS lets an item under R7 000 be deducted in full; dearer equipment is normally spread over several years (Interpretation Note 47).
+export const BIG_ITEM = 7000;
+
 // The standard choices, in the name the app stores.
 export const INCOME = ["Sales", "Services", "Digital Products", "Other"];
 export const EXPENSE = ["Stock & Materials", "Rent", "Electricity & Water", "Phone & Internet", "Marketing", "Bank Fees", "Transport", "Equipment", "Subscriptions", "Other"];
