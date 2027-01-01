@@ -64,7 +64,11 @@ export function bestFields(seen, agreed) {
   const byTrust = [...seen].sort((a, b) => b.trust - a.trust), main = byTrust.find((row) => agreed ? row.total === agreed : row.labelled) || byTrust[0] || { text: "", items: [] };
   const names = byTrust.map((row) => tidyName(row.supplier)).filter((name) => name && nameScore(name) >= 0.85).sort((a, b) => nameScore(b) - nameScore(a));
   const total = agreed || main.total || most(byTrust.map((row) => row.total)) || 0;
-  return { text: main.text, items: main.items || [], supplier: names[0] || "", date: most(byTrust.map((row) => row.date)) || "", vat: most(byTrust.filter((row) => row.vat < total).map((row) => row.vat)) || 0, subtotal: 0, total, sure: Boolean(agreed) };
+  // Amounts she can choose from, the most likely first.
+  const points = new Map(); const give = (value, n) => { if (value > 0 && value < 1000000) points.set(value, (points.get(value) || 0) + n); };
+  for (const row of seen) { for (const value of row.strong || []) give(value, 4); for (const value of row.seenAmounts || []) give(value, 1); }
+  const choices = [...points].sort((a, b) => b[1] - a[1] || b[0] - a[0]).map(([value]) => value).slice(0, 8);
+  return { choices, text: main.text, items: main.items || [], supplier: names[0] || "", date: most(byTrust.map((row) => row.date)) || "", vat: most(byTrust.filter((row) => row.vat < total).map((row) => row.vat)) || 0, subtotal: 0, total, sure: Boolean(agreed) };
 }
 
 function parseReceiptDate(text, lines) {
@@ -133,7 +137,14 @@ function shopName(lines) {
   return String(line || "").replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)&.']+$/g, "").slice(0, 60);
 }
 function amountsIn(line) {
-  return [...String(line || "").matchAll(/(?:R\s*)?(\d{1,3}(?:[ ,]\d{3})+[.,]\d{2}|\d+[.,]\d{2})(?!\d)/gi)].map((match) => Math.abs(parseAmount(match[1])));
+  // Thermal print often comes through with a gap around the point: "249 .90" or "249. 90".
+  return [...String(line || "").replace(/(\d)\s?([.,])\s?(\d{2})(?!\d)/g, "$1$2$3").matchAll(/(?:R\s*)?(\d{1,3}(?:[ ,]\d{3})+[.,]\d{2}|\d+[.,]\d{2})(?!\d)/gi)].map((match) => Math.abs(parseAmount(match[1])));
+}
+// Less certain readings of a garbled amount, such as 24990 or 249.9O. Only ever offered as a choice.
+function looseAmounts(line) {
+  const fixed = String(line || "").replace(/(?<=[\d.,])[oOQ]/g, "0").replace(/(?<=[\d.,])[lI|]/g, "1").replace(/(?<=[\d.,])S/g, "5");
+  const exact = amountsIn(fixed);
+  return exact.length ? exact : [...fixed.matchAll(/(?<![\d.,:/-])(\d{3,7})(?![\d.,:/%-])/g)].map((match) => Number(match[1]) / 100);
 }
 export function suggestReceiptFields(text) {
   const lines = String(text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -146,7 +157,9 @@ export function suggestReceiptFields(text) {
   const every = lines.filter((line) => !skip.test(line) && !/@/.test(line)).flatMap(amountsIn);
   const vatLine = lines.find((line) => /\b(vat|btw|tax)\b/i.test(line) && amountsIn(line).length);
   const vat = amountsIn(vatLine), labelled = totals.length ? totals : cards;
+  const maybe = lines.flatMap((line, i) => isTotal(line) || isCard(line) ? [...looseAmounts(line), ...(/\d/.test(line) ? [] : looseAmounts(lines[i + 1]))] : []);
   return {
+    strong: [...new Set([...labelled, ...maybe])], seenAmounts: [...new Set(every)],
     supplier: shopName(lines), date: parseReceiptDate(text, lines), subtotal: 0, vat: vat[vat.length - 1] || 0,
     total: labelled.length ? Math.max(...labelled) : every.length ? Math.max(...every) : 0, labelled: labelled.length > 0,
     items: lines.slice(0, 40),
