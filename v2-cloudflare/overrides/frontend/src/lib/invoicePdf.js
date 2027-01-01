@@ -23,7 +23,7 @@ function wrap(text, font, size, max) {
 // view: every text already in the chosen language and every amount already formatted.
 export function invoicePdf(view) {
   const W = 595, H = 842, M = 48, R = W - M, GREEN = "0.027 0.357 0.239", INK = "0.15 0.21 0.17", GREY = "0.37 0.43 0.39";
-  const pages = []; let page, y;
+  const pages = [], links = []; let page, y;
   const start = () => { page = []; pages.push(page); y = H - M; };
   const put = (text, x, font = "F1", size = 10, color = INK, right = false) => page.push(`BT ${color} rg /${font} ${size} Tf ${(right ? x - width(text, font, size) : x).toFixed(2)} ${y.toFixed(2)} Td (${literal(text)}) Tj ET`);
   const rule = (at, thick = 0.6, color = "0.85 0.89 0.86") => page.push(`${color} RG ${thick} w ${M} ${at.toFixed(2)} m ${R} ${at.toFixed(2)} l S`);
@@ -67,13 +67,33 @@ export function invoicePdf(view) {
     for (const line of lines) { room(15); put(line, M, "F1", 11); y -= 15; }
     y -= 12;
   };
-  block(view.bankLabel, view.bank); block("", view.notes);
+  // Bank details on the left, the Scan to Pay code on the right.
+  const code = view.code?.image ? { ...view.code, hex: [...atob(view.code.image.split(",")[1])].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("") } : null;
+  if (code) {
+    const fit = 135 / Math.max(code.w, code.h), cw = code.w * fit, ch = code.h * fit, lines = view.bank ? wrap(view.bank, "F1", 11, R - M - 190) : [];
+    room(Math.max(ch + 24, lines.length * 15 + 24));
+    const begin = y, x = lines.length ? R - 135 : M;
+    put(view.codeLabel, x, "F2", 10, GREY); y -= 8 + ch;
+    page.push(`q ${cw.toFixed(2)} 0 0 ${ch.toFixed(2)} ${x} ${y.toFixed(2)} cm /Im1 Do Q`);
+    const end = y; y = begin;
+    if (lines.length) { put(view.bankLabel, M, "F2", 10, GREY); y -= 17; for (const line of lines) { put(line, M, "F1", 11); y -= 15; } }
+    y = Math.min(y, end) - 20;
+  } else block(view.bankLabel, view.bank);
+  if (view.payLink) {
+    room(34); put(view.payLabel, M, "F2", 10, GREY); y -= 16;
+    for (const line of wrap(view.payLink, "F1", 11, R - M)) { room(15); put(line, M, "F1", 11, GREEN); links.push({ page: pages.length - 1, box: [M, y - 3, M + width(line, "F1", 11), y + 11], url: view.payLink }); y -= 15; }
+    y -= 12;
+  }
+  block("", view.notes);
 
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, i) => `${6 + i * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`, ...["Helvetica", "Helvetica-Bold"].map((name) => `<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`), `<< /Title (${literal(`${view.title} ${view.number}`)}) /Producer (Biz Snapshot SA) >>`];
-  for (const body of pages) {
+  const picture = code ? 6 + pages.length * 2 : 0;
+  pages.forEach((body, index) => {
+    const mine = links.filter((link) => link.page === index).map(({ box, url }) => `<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${box.map((n) => n.toFixed(1)).join(" ")}] /A << /S /URI /URI (${literal(url)}) >> >>`);
     const stream = body.join("\n");
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${objects.length + 2} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
-  }
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${picture ? ` /XObject << /Im1 ${picture} 0 R >>` : ""} >>${mine.length ? ` /Annots [${mine.join(" ")}]` : ""} /Contents ${objects.length + 2} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  });
+  if (code) objects.push(`<< /Type /XObject /Subtype /Image /Width ${code.w} /Height ${code.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${code.hex.length + 1} >>\nstream\n${code.hex}>\nendstream`);
   let out = "%PDF-1.4\n"; const offsets = [];
   objects.forEach((object, i) => { offsets.push(out.length); out += `${i + 1} 0 obj\n${object}\nendobj\n`; });
   const xref = out.length;
