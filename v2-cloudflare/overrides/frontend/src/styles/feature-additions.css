@@ -125,3 +125,6 @@
 .own-hint{margin:0;font-size:12px}
 .tax-help{margin:12px 0 0;padding:12px 15px;border:1px solid var(--line);border-radius:12px;background:#f7fbf8;font-size:13px;line-height:1.5}
 .tax-help summary{cursor:pointer;font-weight:800;color:var(--green);min-height:24px}.tax-help ul{margin:8px 0 0;padding-left:20px}.tax-help li{margin:5px 0}
+.import-check{margin:12px 0;padding:12px 15px;border:1px solid #ead9a4;border-radius:12px;background:#fdf7e1;color:#54481d;font-size:13px;line-height:1.5}
+.import-check.ok{border-color:#cfe6d8;background:var(--mint-soft);color:var(--green)}.import-check p{margin:3px 0}
+.own-money{display:flex;flex-wrap:wrap;gap:6px 24px;margin:14px 4px 0;color:#536159;font-size:13px}
