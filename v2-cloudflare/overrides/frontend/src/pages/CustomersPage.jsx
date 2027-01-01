@@ -1,37 +1,183 @@
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { useLanguage } from "@/lib/LanguageContext";
+import { formatCurrency } from "@/lib/format";
+import { readPriceList, readSetting, writeSetting } from "@/lib/settingsStore";
+import { daysBetween, todayIso } from "@/lib/tax";
 
+const NEW = "__new__";
+const plusDays = (days) => { const date = new Date(); date.setDate(date.getDate() + days); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; };
+const blankItem = () => ({ description: "", quantity: 1, unit_price: "" });
+const blankClient = () => ({ name: "", phone: "", email: "", notes: "" });
+const blankInvoice = () => ({ customer_id: "", number: "", issue_date: todayIso(), due_date: plusDays(7), notes: "", items: [blankItem()] });
+const blankPayment = () => ({ amount: "", date: todayIso(), method: "EFT", account_id: "", reference: "" });
+const cents = (value) => Math.round((Number(value) || 0) * 100);
+const sumOf = (items) => items.reduce((sum, item) => sum + Math.round((Number(item.quantity) || 0) * cents(item.unit_price)), 0) / 100;
+
+function nextNumber(invoices) {
+  const highest = invoices.reduce((max, row) => Math.max(max, Number(String(row.number || "").match(/(\d+)\s*$/)?.[1] || 0)), 0);
+  return `INV-${String(highest + 1).padStart(4, "0")}`;
+}
+
+// Clients and invoices on one page: create the client while writing the invoice, then send it and record the payment.
 export function CustomersPage() {
   const { activeBusiness } = useBusinesses();
-  const { t } = useLanguage();
+  const { language } = useLanguage();
+  const en = language === "en";
+  const L = (af, english) => (en ? english : af);
   const id = activeBusiness?.id;
   const qc = useQueryClient();
-  const [form, setForm] = useState({ name: "", email: "", phone: "", notes: "" });
-  const query = useQuery({ queryKey: ["customers", id], enabled: Boolean(id), queryFn: () => base44.entities.Customer.filter({ business_id: id }, "name") });
-  const save = useMutation({
-    mutationFn: () => base44.entities.Customer.create({ ...form, business_id: id }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["customers", id] }); setForm({ name: "", email: "", phone: "", notes: "" }); },
+  const on = { enabled: Boolean(id) };
+  const clients = useQuery({ queryKey: ["customers", id], ...on, queryFn: () => base44.entities.Customer.filterAll({ business_id: id }, "name") });
+  const invoices = useQuery({ queryKey: ["invoices", id], ...on, queryFn: () => base44.entities.Invoice.filterAll({ business_id: id }, "-issue_date") });
+  const payments = useQuery({ queryKey: ["invoice-payments", id], ...on, queryFn: () => base44.entities.Payment.filterAll({ business_id: id }) });
+  const accounts = useQuery({ queryKey: ["accounts", id], ...on, queryFn: () => base44.entities.Account.filter({ business_id: id }, "name") });
+  const prices = useQuery({ queryKey: ["price-list", id], ...on, queryFn: () => readPriceList(id) });
+  const details = useQuery({ queryKey: ["invoice-details", id], ...on, queryFn: () => readSetting(id, "invoice_details") });
+
+  const [view, setView] = useState("new");
+  const [form, setForm] = useState(blankInvoice);
+  const [client, setClient] = useState(blankClient);
+  const [editing, setEditing] = useState(null);
+  const [mine, setMine] = useState({ contact: "", bank: "" });
+  const [open, setOpen] = useState(null);
+  const [paying, setPaying] = useState(null);
+  const [payment, setPayment] = useState(blankPayment);
+  const [filter, setFilter] = useState("open");
+  useEffect(() => { setForm(blankInvoice()); setClient(blankClient()); setEditing(null); setOpen(null); setPaying(null); }, [id]);
+  useEffect(() => { if (details.isSuccess) setMine({ contact: "", bank: "", ...(details.data || {}) }); }, [details.data, details.isSuccess]);
+
+  const people = clients.data || [], all = invoices.data || [];
+  const chosen = form.customer_id || (clients.isSuccess && !people.length ? NEW : "");
+  const total = sumOf(form.items);
+  const paidOf = (invoice) => Math.max(Number(invoice.amount_paid || 0), (payments.data || []).filter((row) => row.invoice_id === invoice.id).reduce((sum, row) => sum + cents(row.amount), 0) / 100);
+  const leftOf = (invoice) => Math.max(0, cents(invoice.total) - cents(paidOf(invoice))) / 100;
+  const stateOf = (invoice) => {
+    if (invoice.status === "cancelled") return ["off", L("Gekanselleer", "Cancelled")];
+    if (leftOf(invoice) <= 0) return ["current", L("Betaal", "Paid")];
+    if (invoice.status === "draft") return ["off", L("Konsep", "Draft")];
+    const late = invoice.due_date ? daysBetween(String(invoice.due_date).slice(0, 10), todayIso()) : 0;
+    if (late > 0) return [late > 60 ? "older" : "d60", late === 1 ? L("1 dag laat", "1 day late") : L(`${late} dae laat`, `${late} days late`)];
+    return paidOf(invoice) > 0 ? ["d30", L("Gedeeltelik betaal", "Partly paid")] : ["d30", L("Nog nie betaal nie", "Not paid yet")];
+  };
+  const owing = all.filter((row) => !["draft", "cancelled"].includes(row.status) && leftOf(row) > 0);
+  const shown = filter === "open" ? all.filter((row) => row.status !== "cancelled" && leftOf(row) > 0) : all;
+
+  const saveInvoice = useMutation({
+    mutationFn: async () => {
+      const items = form.items.filter((item) => item.description.trim() || Number(item.unit_price) > 0).map((item) => ({ description: item.description.trim(), quantity: Number(item.quantity) || 0, unit_price: Number(item.unit_price) || 0 }));
+      if (!items.length || !(total > 0)) throw new Error(L("Voeg ten minste een item met 'n prys by.", "Add at least one item with a price."));
+      const number = form.number.trim() || nextNumber(all);
+      if (all.some((row) => String(row.number).trim().toLowerCase() === number.toLowerCase())) throw new Error(L(`Faktuurnommer ${number} bestaan reeds.`, `Invoice number ${number} already exists.`));
+      let person = people.find((row) => row.id === chosen);
+      if (chosen === NEW) {
+        const name = client.name.trim();
+        if (!name) throw new Error(L("Tik die klant se naam in.", "Enter the client's name."));
+        // If saving the invoice failed just after the client was created, use that client again.
+        person = people.find((row) => row.name.trim().toLowerCase() === name.toLowerCase()) || await base44.entities.Customer.create({ business_id: id, name, phone: client.phone.trim(), email: client.email.trim(), notes: "" });
+      }
+      if (!person) throw new Error(L("Kies 'n klant, of kies Nuwe klant.", "Choose a client, or choose New client."));
+      return base44.entities.Invoice.create({ business_id: id, customer_id: person.id, customer_name: person.name, number, issue_date: form.issue_date, due_date: form.due_date, status: "sent", items, vat_rate: 0, subtotal: total, vat_amount: 0, total, amount_paid: 0, payment_methods: ["eft"], notes: form.notes.trim(), description: items[0].description, currency: activeBusiness.currency || "ZAR" });
+    },
+    onSuccess: async (saved) => { await qc.invalidateQueries(); setForm(blankInvoice()); setClient(blankClient()); setOpen(saved); },
+    onError: () => qc.invalidateQueries({ queryKey: ["customers", id] }),
   });
-  if (!activeBusiness) return <main className="page-wrap"><h1>{t("customers.title")}</h1><p>{t("accounts.first")}</p></main>;
-  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  return <main className="page-wrap">
-    <header className="page-heading"><div><p className="eyebrow">{t("customers.title").toUpperCase()}</p><h1>{t("customers.title")}</h1><p className="muted">{t("customers.subtitle")}</p></div></header>
-    <section className="panel"><h2>{t("customers.add")}</h2>
-      <form className="form-grid" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
-        <label>{t("customers.name")}<input required value={form.name} onChange={(event) => update("name", event.target.value)} /></label>
-        <label>{t("customers.email")}<input type="email" value={form.email} onChange={(event) => update("email", event.target.value)} /></label>
-        <label>{t("customers.phone")}<input value={form.phone} onChange={(event) => update("phone", event.target.value)} /></label>
-        <label>{t("customers.note")}<input value={form.notes} onChange={(event) => update("notes", event.target.value)} /></label>
-        <div className="form-actions"><button className="primary-button" disabled={save.isPending}>{save.isPending ? t("customers.saving") : t("customers.save")}</button></div>
-      </form>
-      {save.error && <p className="error-note">{save.error.message}</p>}
-    </section>
-    <section className="panel"><h2>{t("customers.list")}</h2>
-      {query.isLoading ? <p>{t("customers.loading")}</p> : query.error ? <p className="error-note">{query.error.message}</p> : !query.data?.length ? <p className="empty-state">{t("customers.empty")}</p> :
-        <div className="record-list">{query.data.map((customer) => <div className="record-row" key={customer.id}><div><strong>{customer.name}</strong><small>{customer.email} {customer.phone && `· ${customer.phone}`}</small></div></div>)}</div>}
-    </section>
+  const saveClient = useMutation({
+    mutationFn: () => {
+      const values = { name: client.name.trim(), phone: client.phone.trim(), email: client.email.trim(), notes: client.notes.trim() };
+      if (!values.name) throw new Error(L("Tik die klant se naam in.", "Enter the client's name."));
+      return editing ? base44.entities.Customer.update(editing, values) : base44.entities.Customer.create({ business_id: id, ...values });
+    },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ["customers", id] }); setClient(blankClient()); setEditing(null); },
+  });
+  const saveMine = useMutation({ mutationFn: () => writeSetting(id, "invoice_details", { contact: mine.contact.trim(), bank: mine.bank.trim() }), onSuccess: () => qc.invalidateQueries({ queryKey: ["invoice-details", id] }) });
+  const markSent = useMutation({ mutationFn: (row) => base44.entities.Invoice.update(row.id, { status: paidOf(row) > 0 ? "partially_paid" : "sent" }), onSuccess: () => qc.invalidateQueries() });
+  const pay = useMutation({
+    mutationFn: async () => {
+      const amount = cents(payment.amount) / 100, left = leftOf(paying), account_id = payment.account_id || accounts.data?.[0]?.id;
+      if (!(amount > 0) || amount > left + 0.001) throw new Error(L(`Die bedrag moet tussen R0,01 en ${formatCurrency(left)} wees.`, `The amount must be between R0.01 and ${formatCurrency(left)}.`));
+      if (!account_id) throw new Error(L("Voeg eers 'n bankrekening by.", "Add a bank account first."));
+      const before = paidOf(paying);
+      const tx = await base44.entities.Transaction.create({ business_id: id, account_id, direction: "in", date: payment.date, description: `${L("Betaling vir faktuur", "Payment for invoice")} ${paying.number}`, party: paying.customer_name || "", category: "Sales", expense_type: "business", status: "received", amount, fees: 0, currency: activeBusiness.currency || "ZAR", note: payment.reference.trim() });
+      let saved;
+      try {
+        saved = await base44.entities.Payment.create({ business_id: id, invoice_id: paying.id, transaction_id: tx.id, account_id, date: payment.date, amount, method: payment.method, reference: payment.reference.trim() });
+        const paid = (cents(before) + cents(amount)) / 100;
+        await base44.entities.Invoice.update(paying.id, { amount_paid: paid, status: cents(paid) >= cents(paying.total) ? "paid" : "partially_paid" });
+      } catch (problem) {
+        if (saved?.id) { try { await base44.entities.Payment.delete(saved.id); } catch { /* keep the first error */ } }
+        try { await base44.entities.Transaction.delete(tx.id); } catch { /* keep the first error */ }
+        throw problem;
+      }
+    },
+    onSuccess: async () => { await qc.invalidateQueries(); setPaying(null); setPayment(blankPayment()); },
+  });
+
+  if (!activeBusiness) return <main className="page-wrap"><h1>{L("Klante en fakture", "Clients and invoices")}</h1><p>{L("Skep eers 'n besigheid.", "Create a business first.")}</p></main>;
+  const setF = (key) => (event) => setForm((old) => ({ ...old, [key]: event.target.value }));
+  const setC = (key) => (event) => setClient((old) => ({ ...old, [key]: event.target.value }));
+  const setP = (key) => (event) => setPayment((old) => ({ ...old, [key]: event.target.value }));
+  const setItem = (index, key, value) => setForm((old) => ({ ...old, items: old.items.map((item, i) => {
+    if (i !== index) return item;
+    const next = { ...item, [key]: value };
+    // Choosing something from the price list fills in its price.
+    const match = key === "description" && (prices.data || []).find((row) => row.name.toLowerCase() === value.trim().toLowerCase());
+    return match ? { ...next, unit_price: String(match.price) } : next;
+  }) }));
+  const invoiceFor = (person) => { setForm({ ...blankInvoice(), customer_id: person.id }); saveInvoice.reset(); setView("new"); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const day = (value) => value ? new Intl.DateTimeFormat(en ? "en-ZA" : "af-ZA", { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${String(value).slice(0, 10)}T00:00:00`)) : "";
+  const go = (next) => { setView(next); setClient(blankClient()); setEditing(null); saveClient.reset(); saveInvoice.reset(); };
+  const error = clients.error || invoices.error || payments.error;
+
+  return <main className="page-wrap clients">
+    <header className="page-heading"><div><p className="eyebrow">{L("KLANTE EN FAKTURE", "CLIENTS AND INVOICES")}</p><h1>{L("Klante en fakture", "Clients and invoices")}</h1><p className="muted">{L("Skep die klant, stuur die faktuur en teken die betaling aan. Alles hier.", "Create the client, send the invoice and record the payment. All here.")}</p></div></header>
+    <div className="tax-tabs" role="tablist">{[["new", L("Nuwe faktuur", "New invoice")], ["invoices", `${L("Fakture", "Invoices")} (${owing.length} ${L("oop", "open")})`], ["clients", `${L("My klante", "My clients")} (${people.length})`]].map(([key, text]) => <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => go(key)}>{text}</button>)}</div>
+    {error && <p className="error-note">{error.message}</p>}
+
+    {view === "new" && <><section className="panel"><h2>{L("Nuwe faktuur", "New invoice")}</h2>
+      {clients.isLoading || invoices.isLoading ? <p>{L("Laai…", "Loading…")}</p> : <form className="tax-form" onSubmit={(event) => { event.preventDefault(); saveInvoice.mutate(); }}>
+        <div className="form-grid"><label className="form-field-wide">{L("Vir wie is dit?", "Who is it for?")}<select required value={chosen} onChange={setF("customer_id")}><option value="">{L("Kies 'n klant", "Choose a client")}</option><option value={NEW}>+ {L("Nuwe klant", "New client")}</option>{people.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+          {chosen === NEW && <div className="form-field-wide new-client"><div className="form-grid"><label>{L("Naam van klant", "Client name")}<input required value={client.name} onChange={setC("name")} /></label><label>{L("Selfoon", "Cellphone")}<input type="tel" value={client.phone} onChange={setC("phone")} /></label><label>{L("E-pos", "Email")}<input type="email" value={client.email} onChange={setC("email")} /></label></div><small>{L("Die app bêre die klant vanself saam met die faktuur.", "The app saves the client together with the invoice.")}</small></div>}</div>
+        <h3>{L("Waarvoor betaal hulle?", "What are they paying for?")}</h3>
+        <datalist id="price-list">{(prices.data || []).map((row) => <option key={row.id} value={row.name}>{formatCurrency(row.price)}</option>)}</datalist>
+        {form.items.map((item, index) => <div className="line-item" key={index}><label>{L("Beskrywing", "Description")}<input list="price-list" required={index === 0} value={item.description} onChange={(event) => setItem(index, "description", event.target.value)} /></label><label>{L("Hoeveel", "How many")}<input type="number" inputMode="decimal" min="0" step="0.01" value={item.quantity} onChange={(event) => setItem(index, "quantity", event.target.value)} /></label><label>{L("Prys elk (R)", "Price each (R)")}<input type="number" inputMode="decimal" min="0" step="0.01" value={item.unit_price} onChange={(event) => setItem(index, "unit_price", event.target.value)} /></label>{form.items.length > 1 && <button type="button" className="icon-button" onClick={() => setForm((old) => ({ ...old, items: old.items.filter((_, i) => i !== index) }))}>{L("Verwyder", "Remove")}</button>}</div>)}
+        <button type="button" className="secondary-button compact" onClick={() => setForm((old) => ({ ...old, items: [...old.items, blankItem()] }))}>+ {L("Nog 'n item", "Another item")}</button>
+        {!prices.data?.length ? null : <p className="micro-note">{L("Begin tik by Beskrywing en kies uit jou pryslys.", "Start typing in Description and choose from your price list.")}</p>}
+        <div className="form-grid last"><label>{L("Faktuurdatum", "Invoice date")}<input type="date" required value={form.issue_date} onChange={setF("issue_date")} /></label><label>{L("Betaal voor", "Pay by")}<input type="date" required min={form.issue_date} value={form.due_date} onChange={setF("due_date")} /></label></div>
+        <details className="more-options"><summary>{L("Meer opsies (faktuurnommer, nota)", "More options (invoice number, note)")}</summary><div className="form-grid"><label>{L("Faktuurnommer", "Invoice number")}<input value={form.number} onChange={setF("number")} placeholder={nextNumber(all)} /></label><label>{L("Nota vir die klant", "Note for the client")}<input value={form.notes} onChange={setF("notes")} /></label></div></details>
+        <div className="invoice-totals"><span className="grand-total">{L("Totaal", "Total")} <b>{formatCurrency(total)}</b></span></div>
+        <div className="form-actions"><button className="primary-button" disabled={saveInvoice.isPending || !(total > 0)}>{saveInvoice.isPending ? L("Stoor…", "Saving…") : L("Stoor en wys faktuur", "Save and show invoice")}</button></div>
+        {saveInvoice.error && <p className="error-note">{saveInvoice.error.message}</p>}</form>}</section>
+      <section className="panel"><details className="tax-help" key={id} open={(details.isSuccess && !details.data) || undefined}><summary>{L("Wat moet van jou op die faktuur wys?", "What should the invoice show about you?")}</summary><form className="form-grid tax-form" onSubmit={(event) => { event.preventDefault(); saveMine.mutate(); }}><label>{L("Jou selfoon, e-pos en adres", "Your cellphone, email and address")}<textarea rows="3" value={mine.contact} onChange={(event) => setMine((old) => ({ ...old, contact: event.target.value }))} /></label><label>{L("Hoe moet klante jou betaal? (bankbesonderhede)", "How should clients pay you? (bank details)")}<textarea rows="3" value={mine.bank} onChange={(event) => setMine((old) => ({ ...old, bank: event.target.value }))} /></label><div className="form-actions"><button className="secondary-button" disabled={saveMine.isPending}>{saveMine.isPending ? L("Stoor…", "Saving…") : L("Stoor", "Save")}</button>{saveMine.isSuccess && <small className="muted">{L("Gestoor", "Saved")}</small>}</div></form>{saveMine.error && <p className="error-note">{saveMine.error.message}</p>}</details></section></>}
+
+    {view === "invoices" && <section className="panel"><div className="panel-heading"><h2>{L("Fakture", "Invoices")}</h2><select className="compact-select" aria-label={L("Wys", "Show")} value={filter} onChange={(event) => setFilter(event.target.value)}><option value="open">{L("Nog nie betaal nie", "Not paid yet")}</option><option value="all">{L("Alle fakture", "All invoices")}</option></select></div>
+      {owing.length > 0 && <p className="owe-line"><strong>{L("Klante skuld jou", "Clients owe you")} {formatCurrency(owing.reduce((sum, row) => sum + leftOf(row), 0))}</strong></p>}
+      {invoices.isLoading || payments.isLoading ? <p>{L("Laai…", "Loading…")}</p> : !shown.length ? <p className="empty-state">{all.length ? L("Alles is betaal.", "Everything is paid.") : L("Nog geen fakture nie.", "No invoices yet.")}</p> : <ul className="tx-list">{shown.map((row) => { const [tone, text] = stateOf(row), left = leftOf(row); return <li key={row.id} className="tx-row invoice"><div><strong>{row.customer_name || L("Klant", "Client")} · {row.number}</strong><small>{day(row.issue_date)}{row.due_date ? ` · ${L("betaal voor", "pay by")} ${day(row.due_date)}` : ""}</small><em className={tone}>{text}</em></div><b>{formatCurrency(left > 0 ? left : row.total)}{left > 0 && left < Number(row.total) && <small>{L("van", "of")} {formatCurrency(row.total)}</small>}</b><span className="row-buttons"><button type="button" className="secondary-button compact" onClick={() => setOpen(row)}>{L("Wys of stuur", "Show or send")}</button>{row.status === "draft" && <button type="button" className="secondary-button compact" disabled={markSent.isPending} onClick={() => markSent.mutate(row)}>{L("Merk as gestuur", "Mark as sent")}</button>}{left > 0 && row.status !== "cancelled" && <button type="button" className="primary-button compact" onClick={() => { pay.reset(); setPayment({ ...blankPayment(), amount: left.toFixed(2), account_id: accounts.data?.[0]?.id || "" }); setPaying(row); }}>{L("Geld ontvang", "Money received")}</button>}</span></li>; })}</ul>}{markSent.error && <p className="error-note">{markSent.error.message}</p>}
+      {all.some((row) => row.status === "draft") && <p className="micro-note">{L("'n Konsep tel nog nie as geld wat iemand jou skuld nie. Merk dit as gestuur wanneer die klant dit het.", "A draft does not count as money owed to you yet. Mark it as sent once the client has it.")}</p>}</section>}
+
+    {view === "clients" && <><section className="panel"><h2>{editing ? L("Wysig klant", "Edit client") : L("Voeg 'n klant by", "Add a client")}</h2><form className="form-grid" onSubmit={(event) => { event.preventDefault(); saveClient.mutate(); }}><label>{L("Naam van klant", "Client name")}<input required value={client.name} onChange={setC("name")} /></label><label>{L("Selfoon", "Cellphone")}<input type="tel" value={client.phone} onChange={setC("phone")} /></label><label>{L("E-pos", "Email")}<input type="email" value={client.email} onChange={setC("email")} /></label><label>{L("Nota", "Note")}<input value={client.notes} onChange={setC("notes")} /></label><div className="form-actions"><button className="primary-button" disabled={saveClient.isPending}>{saveClient.isPending ? L("Stoor…", "Saving…") : L("Stoor klant", "Save client")}</button>{editing && <button type="button" className="secondary-button" onClick={() => { setEditing(null); setClient(blankClient()); }}>{L("Kanselleer", "Cancel")}</button>}</div></form>{saveClient.error && <p className="error-note">{saveClient.error.message}</p>}</section>
+      <section className="panel"><h2>{L("My klante", "My clients")}</h2>{!people.length ? <p className="empty-state">{L("Nog geen klante nie.", "No clients yet.")}</p> : <ul className="tx-list">{people.map((row) => { const due = owing.filter((invoice) => invoice.customer_id === row.id).reduce((sum, invoice) => sum + leftOf(invoice), 0); return <li key={row.id} className="tx-row"><div><strong>{row.name}</strong><small>{[row.phone, row.email].filter(Boolean).join(" · ")}</small>{due > 0 && <em className="d30">{L("Skuld jou", "Owes you")} {formatCurrency(due)}</em>}</div><span className="row-buttons"><button type="button" className="primary-button compact" onClick={() => invoiceFor(row)}>{L("Maak faktuur", "Create invoice")}</button><button type="button" className="secondary-button compact" onClick={() => { setEditing(row.id); setClient({ name: row.name || "", phone: row.phone || "", email: row.email || "", notes: row.notes || "" }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{L("Wysig", "Edit")}</button></span></li>; })}</ul>}</section></>}
+
+    {open && <InvoiceSheet invoice={open} business={activeBusiness} person={people.find((row) => row.id === open.customer_id)} mine={details.data || {}} paid={paidOf(open)} day={day} L={L} onClose={() => setOpen(null)} />}
+    {paying && <div className="modal-backdrop"><section className="modal-card" role="dialog" aria-modal="true"><h2>{L("Geld ontvang", "Money received")}: {paying.customer_name} · {paying.number}</h2><form className="stack-form" onSubmit={(event) => { event.preventDefault(); pay.mutate(); }}><label>{L("Bedrag (R)", "Amount (R)")}<input required type="number" inputMode="decimal" min="0.01" step="0.01" value={payment.amount} onChange={setP("amount")} /></label><label>{L("Datum ontvang", "Date received")}<input required type="date" value={payment.date} onChange={setP("date")} /></label><label>{L("In watter rekening?", "Into which account?")}<select required value={payment.account_id} onChange={setP("account_id")}>{(accounts.data || []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label><label>{L("Hoe het hulle betaal?", "How did they pay?")}<select value={payment.method} onChange={setP("method")}><option value="EFT">EFT</option><option value="Card">{L("Kaart", "Card")}</option><option value="Cash">{L("Kontant", "Cash")}</option><option value="Other">{L("Ander", "Other")}</option></select></label><p className="micro-note">{L("Die app teken dit vanself as Geld in aan. Moet dit nie weer by Transaksies insit nie.", "The app records this as Money in by itself. Do not add it again under Transactions.")}</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setPaying(null)}>{L("Kanselleer", "Cancel")}</button><button className="primary-button" disabled={pay.isPending || !accounts.data?.length}>{pay.isPending ? L("Stoor…", "Saving…") : L("Stoor betaling", "Save payment")}</button></div>{pay.error && <p className="error-note">{pay.error.message}</p>}</form></section></div>}
   </main>;
+}
+
+// The invoice as the client sees it. Printing or "Save as PDF" prints only this sheet.
+function InvoiceSheet({ invoice, business, person, mine, paid, day, L, onClose }) {
+  const items = invoice.items?.length ? invoice.items : [{ description: invoice.description || L("Dienste", "Services"), quantity: 1, unit_price: invoice.total }];
+  const left = Math.max(0, cents(invoice.total) - cents(paid)) / 100;
+  const phone = String(person?.phone || "").replace(/\D/g, "").replace(/^0(?=\d{9}$)/, "27");
+  const message = [`${L("Hallo", "Hi")} ${invoice.customer_name},`, "", `${L("Hier is jou faktuur van", "Here is your invoice from")} ${business.name}.`, `${L("Faktuur", "Invoice")}: ${invoice.number}`, `${L("Bedrag", "Amount")}: ${formatCurrency(left || invoice.total)}`, invoice.due_date ? `${L("Betaal asseblief voor", "Please pay by")} ${day(invoice.due_date)}` : "", mine.bank ? `\n${mine.bank}` : "", "", L("Dankie!", "Thank you!")].filter((line, i, list) => line !== "" || list[i - 1] !== "").join("\n");
+  return <div className="modal-backdrop invoice-view"><section className="modal-card invoice-card" role="dialog" aria-modal="true" aria-label={`${L("Faktuur", "Invoice")} ${invoice.number}`}>
+    <div className="invoice-tools no-print"><button type="button" className="primary-button" onClick={() => window.print()}>{L("Druk of stoor as PDF", "Print or save as PDF")}</button><a className="secondary-button" target="_blank" rel="noreferrer" href={`https://wa.me/${phone.length >= 10 ? phone : ""}?text=${encodeURIComponent(message)}`}>WhatsApp</a><a className="secondary-button" href={`mailto:${encodeURIComponent(person?.email || "")}?subject=${encodeURIComponent(`${L("Faktuur", "Invoice")} ${invoice.number} - ${business.name}`)}&body=${encodeURIComponent(message)}`}>{L("E-pos", "Email")}</a><button type="button" className="secondary-button" onClick={onClose}>{L("Maak toe", "Close")}</button></div>
+    <p className="micro-note no-print">{L("WhatsApp en e-pos maak 'n klaar geskrewe boodskap oop. Wil jy die faktuur self aanheg? Stoor dit eers as PDF.", "WhatsApp and email open a ready-made message. Want to attach the invoice itself? Save it as a PDF first.")}</p>
+    <div className="invoice-sheet"><header><div><h2>{business.name}</h2>{mine.contact && <p>{mine.contact}</p>}</div><div><strong>{L("FAKTUUR", "INVOICE")}</strong><span>{invoice.number}</span></div></header>
+      <div className="invoice-meta"><div><small>{L("Aan", "To")}</small><strong>{invoice.customer_name}</strong>{person && <span>{[person.phone, person.email].filter(Boolean).join(" · ")}</span>}</div><div><small>{L("Datum", "Date")}</small><strong>{day(invoice.issue_date)}</strong></div>{invoice.due_date && <div><small>{L("Betaal voor", "Pay by")}</small><strong>{day(invoice.due_date)}</strong></div>}</div>
+      <table><thead><tr><th>{L("Beskrywing", "Description")}</th><th>{L("Hoeveel", "Quantity")}</th><th>{L("Prys elk", "Price each")}</th><th>{L("Bedrag", "Amount")}</th></tr></thead><tbody>{items.map((item, index) => <tr key={index}><td>{item.description}</td><td>{Number(item.quantity)}</td><td>{formatCurrency(item.unit_price)}</td><td>{formatCurrency(sumOf([item]))}</td></tr>)}</tbody></table>
+      <div className="invoice-sum"><p><span>{L("Totaal", "Total")}</span><b>{formatCurrency(invoice.total)}</b></p>{paid > 0 && <p><span>{L("Reeds betaal", "Already paid")}</span><b>{formatCurrency(paid)}</b></p>}<p className="due"><span>{left > 0 ? L("Nog te betaal", "Still to pay") : L("Ten volle betaal", "Paid in full")}</span><b>{formatCurrency(left)}</b></p></div>
+      {mine.bank && left > 0 && <div className="invoice-bank"><small>{L("Betaal hier", "Pay here")}</small><p>{mine.bank}</p><p>{L("Verwysing", "Reference")}: {invoice.number}</p></div>}{invoice.notes && <p className="invoice-note">{invoice.notes}</p>}</div>
+  </section></div>;
 }

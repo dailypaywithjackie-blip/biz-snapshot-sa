@@ -8,7 +8,7 @@ import { LanguageProvider, useLanguage } from "@/lib/LanguageContext";
 import { YearBar, YearProvider } from "@/lib/YearContext";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { TaxReminder } from "@/components/TaxReminder";
-import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, FileText, FileUp, ChartNoAxesCombined, Calculator, HandHeart, Settings, LogOut, Languages, Menu, X } from "lucide-react";
+import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, Tags, FileUp, ChartNoAxesCombined, Calculator, HandHeart, Settings, LogOut, Languages, Menu, X } from "lucide-react";
 import "@/styles/feature-additions.css";
 
 const navigation = [
@@ -17,7 +17,7 @@ const navigation = [
   ["/rekeninge", "nav.accounts", Landmark],
   ["/klante", "nav.customers", Users],
   ["/verskaffers", "nav.suppliers", Truck],
-  ["/fakture", "nav.invoices", FileText],
+  ["/pryse", "nav.pricing", Tags],
   ["/bankstaat", "nav.bankImport", FileUp],
   ["/verslae", "nav.reports", ChartNoAxesCombined],
   ["/sars", "nav.sars", Calculator],
@@ -139,7 +139,7 @@ function AppShellContent({ children }) {
       <TaxReminder />
       <UpdateNotice />
       <nav className="mobile-bottom-nav" aria-label="Main navigation">
-        {navigation.filter(([to]) => mobilePrimary.has(to)).map(([to, key, Icon]) => <Link key={to} to={to} onClick={() => setShowMobileMenu(false)} activeOptions={{ exact: to === "/" }} activeProps={{ className: "mobile-bottom-item active" }} className="mobile-bottom-item"><Icon size={20} /><span>{t(key)}</span></Link>)}
+        {navigation.filter(([to]) => mobilePrimary.has(to)).map(([to, key, Icon]) => <Link key={to} to={to} onClick={() => setShowMobileMenu(false)} activeOptions={{ exact: to === "/" }} activeProps={{ className: "mobile-bottom-item active" }} className="mobile-bottom-item"><Icon size={20} /><span>{key === "nav.customers" ? t("nav.customersShort") : t(key)}</span></Link>)}
       </nav>
     </div>
   );
