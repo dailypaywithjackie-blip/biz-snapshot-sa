@@ -52,6 +52,13 @@ fi
 
 
 
+# The app remembers the release it was built from and compares it with /version.json.
+# Raise "version" in release.json to show customers the "new version" notice.
+echo "Adding release information..."
+python3 -m json.tool "$ROOT/release.json" > /dev/null
+cp "$ROOT/release.json" "$ROOT/frontend/src/lib/release.json"
+cp "$ROOT/release.json" "$ROOT/frontend/public/version.json"
+
 cd "$ROOT/frontend"
 echo "Installing V2 frontend dependencies..."
 npm install

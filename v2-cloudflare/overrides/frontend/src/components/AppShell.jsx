@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useBusinesses } from "@/lib/BusinessContext";
 import { base44 } from "@/api/base44Client";
 import { LanguageProvider, useLanguage } from "@/lib/LanguageContext";
+import { UpdateNotice } from "@/components/UpdateNotice";
 import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, FileText, FileUp, ChartNoAxesCombined, Calculator, HandHeart, Settings, LogOut, Languages, Menu, X } from "lucide-react";
 import "@/styles/feature-additions.css";
 
@@ -133,6 +134,7 @@ function AppShellContent({ children }) {
         </div>}
         <div className="mobile-page-content">{children}</div>
       </main>
+      <UpdateNotice />
       <nav className="mobile-bottom-nav" aria-label="Main navigation">
         {navigation.filter(([to]) => mobilePrimary.has(to)).map(([to, key, Icon]) => <Link key={to} to={to} onClick={() => setShowMobileMenu(false)} activeOptions={{ exact: to === "/" }} activeProps={{ className: "mobile-bottom-item active" }} className="mobile-bottom-item"><Icon size={20} /><span>{t(key)}</span></Link>)}
       </nav>
