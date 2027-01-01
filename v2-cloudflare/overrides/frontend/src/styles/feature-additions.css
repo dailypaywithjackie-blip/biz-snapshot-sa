@@ -90,8 +90,8 @@
 .tax-reminder-date strong{font-size:17px}.tax-reminder-date span{font-weight:750}
 .tax-reminder-actions{display:grid;gap:9px;margin-top:18px}
 .tax-reminder-actions button{min-height:44px;font-size:14px}
-.tax-totals{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px}
+.stats-grid.tax-totals{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px}
 .tax-form{margin-top:16px;align-items:start}.tax-form label{align-content:start}
 .tax-form .form-actions{display:flex;flex-wrap:wrap}
 .tax-steps+h3,.tax-answer+h3{margin-top:20px}
-@media(max-width:580px){.tax-totals{grid-template-columns:1fr}}
+@media(max-width:580px){.stats-grid.tax-totals{grid-template-columns:1fr}}

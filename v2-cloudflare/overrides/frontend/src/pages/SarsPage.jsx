@@ -161,15 +161,11 @@ export function SarsPage() {
           </section>}
 
           <section className="panel">
-            <h2>{t("sars.turnoverTitle")}</h2>
-            <p><strong>{language === "en" ? "VAT and Turnover Tax are two different things." : "BTW en Omsetbelasting is twee verskillende dinge."}</strong> {t("sars.turnoverIntro")}</p>
-            <h3>{t("sars.ttTitle")}</h3>
+            <h2>{t("sars.ttTitle")}</h2>
+            <p>{L("'n Eenvoudiger manier waarop klein besighede wat kwalifiseer, belasting op hul omset eerder as op hul wins betaal.", "A simpler way for qualifying small businesses to pay tax on turnover instead of on profit.")}</p>
             <ul><li>{t("sars.tt1")}</li><li>{t("sars.tt2")}</li><li>{t("sars.tt3")}</li><li>{t("sars.tt4")}</li><li>{t("sars.tt5")}</li><li>{t("sars.tt6")}</li></ul>
             <p><a className="text-button" href="https://www.sars.gov.za/types-of-tax/turnover-tax/" target="_blank" rel="noreferrer">{language === "en" ? "SARS: Turnover Tax and eligibility ↗" : "SARS: Omsetbelasting en geskiktheid ↗"}</a> · <a className="text-button" href="https://www.sars.gov.za/guide-to-administration-of-turnover-tax/" target="_blank" rel="noreferrer">{language === "en" ? "Guide to administration of Turnover Tax ↗" : "Gids tot administrasie van Omsetbelasting ↗"}</a></p>
-            <h3>{t("sars.aboutVat")}</h3>
-            <ul><li>{t("sars.vat1")}</li><li>{t("sars.vat2")}</li><li>{t("sars.vat3")}</li><li>{t("sars.vat4")}</li></ul>
-            <p><a className="text-button" href="https://www.sars.gov.za/faq/what-is-vat-and-who-needs-to-register/" target="_blank" rel="noreferrer">{language === "en" ? "SARS: VAT and registration thresholds ↗" : "SARS: BTW en registrasiedrempels ↗"}</a> · <a className="text-button" href="https://www.sars.gov.za/about/sars-tax-and-customs-system/budget/budget-2026-frequently-asked-questions/" target="_blank" rel="noreferrer">{language === "en" ? "SARS: Budget 2026 FAQs ↗" : "SARS: Begroting 2026 VGV ↗"}</a></p>
-            <div className="notice"><strong>{t("sars.adviceTitle")}:</strong> {t("sars.advice")}</div>
+            <p className="micro-note">{L("Gaan jou omset oor R2,3 miljoen in enige 12 maande? Dan moet jy by SARS uitvind oor BTW. Biz Snapshot doen nie BTW nie.", "Is your turnover going over R2.3 million in any 12 months? Then ask SARS about VAT. Biz Snapshot does not do VAT.")}</p>
             <p className="micro-note">{t("sars.ttCaveat")}</p>
           </section>
 
