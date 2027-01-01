@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { useBusinesses } from "@/lib/BusinessContext";
@@ -18,7 +18,7 @@ const plusDays = (days) => { const date = new Date(); date.setDate(date.getDate(
 const blankItem = () => ({ description: "", quantity: 1, unit_price: "" });
 const blankClient = () => ({ name: "", phone: "", email: "", notes: "" });
 const blankInvoice = () => ({ customer_id: "", number: "", issue_date: todayIso(), due_date: plusDays(7), notes: "", items: [blankItem()] });
-const blankPayment = () => ({ amount: "", date: todayIso(), method: "EFT", account_id: "", reference: "" });
+const blankPayment = () => ({ amount: "", date: todayIso(), method: "EFT", account_id: "", reference: "", books: "new", fees: "" });
 const cents = (value) => Math.round((Number(value) || 0) * 100);
 const sumOf = (items) => items.reduce((sum, item) => sum + Math.round((Number(item.quantity) || 0) * cents(item.unit_price)), 0) / 100;
 
@@ -41,6 +41,7 @@ export function CustomersPage() {
   const payments = useQuery({ queryKey: ["invoice-payments", id], ...on, queryFn: () => base44.entities.Payment.filterAll({ business_id: id }) });
   const accounts = useQuery({ queryKey: ["accounts", id], ...on, queryFn: () => base44.entities.Account.filter({ business_id: id }, "name") });
   const prices = useQuery({ queryKey: ["price-list", id], ...on, queryFn: () => readPriceList(id) });
+  const books = useQuery({ queryKey: ["transactions", id], ...on, queryFn: () => base44.entities.Transaction.filterAll({ business_id: id }, "-date") });
   const details = useQuery({ queryKey: ["invoice-details", id], ...on, queryFn: () => readSetting(id, "invoice_details") });
 
   const code = useQuery({ queryKey: ["invoice-code", id], ...on, queryFn: () => readSetting(id, "invoice_code") });
@@ -58,8 +59,10 @@ export function CustomersPage() {
   const [open, setOpen] = useState(null);
   const [paying, setPaying] = useState(null);
   const [payment, setPayment] = useState(blankPayment);
+  const [prepaid, setPrepaid] = useState(null); // the client paid before the invoice was made, e.g. on a sales page
+  const [notPaidNote, setNotPaidNote] = useState("");
   const [filter, setFilter] = useState("open");
-  useEffect(() => { setForm(blankInvoice()); setClient(blankClient()); setEditing(null); setOpen(null); setPaying(null); setFixing(null); setNewCode(undefined); setCodeError(""); setMineOpen(false); }, [id]);
+  useEffect(() => { setForm(blankInvoice()); setClient(blankClient()); setEditing(null); setOpen(null); setPaying(null); setFixing(null); setNewCode(undefined); setCodeError(""); setMineOpen(false); setPrepaid(null); setNotPaidNote(""); }, [id]);
   useEffect(() => { if (details.isSuccess) setMine({ contact: "", bank: "", payLink: "", ...(details.data || {}) }); }, [details.data, details.isSuccess]);
 
   const people = clients.data || [], all = invoices.data || [];
@@ -131,9 +134,14 @@ export function CustomersPage() {
         const status = cents(paid) > 0 ? (cents(paid) >= cents(total) ? "paid" : "partially_paid") : fixing.status === "draft" ? "draft" : "sent";
         return base44.entities.Invoice.update(fixing.id, { customer_id: person.id, customer_name: person.name, number, issue_date: form.issue_date, due_date: form.due_date || null, status, items, subtotal: sumOf(items), vat_amount: vat, total, notes: form.notes.trim(), description: items[0].description });
       }
-      return base44.entities.Invoice.create({ business_id: id, customer_id: person.id, customer_name: person.name, number, issue_date: form.issue_date, due_date: form.due_date, status: "sent", items, vat_rate: 0, subtotal: total, vat_amount: 0, total, amount_paid: 0, payment_methods: ["eft"], notes: form.notes.trim(), description: items[0].description, currency: activeBusiness.currency || "ZAR" });
+      if (prepaid && !prepaid.books) throw new Error(L("Sê eers of die geld reeds in die app is.", "First say whether the money is already in the app."));
+      const made = await base44.entities.Invoice.create({ business_id: id, customer_id: person.id, customer_name: person.name, number, issue_date: form.issue_date, due_date: prepaid ? form.issue_date : form.due_date, status: "sent", items, vat_rate: 0, subtotal: total, vat_amount: 0, total, amount_paid: 0, payment_methods: ["eft"], notes: form.notes.trim(), description: items[0].description, currency: activeBusiness.currency || "ZAR" });
+      if (!prepaid) return made;
+      // The invoice exists now. If only the payment fails, she keeps the invoice and can record the payment again.
+      try { return await recordPayment(made, { ...prepaid, amount: String(total) }, 0); }
+      catch (problem) { setNotPaidNote(`${L("Die faktuur is gestoor, maar nog nie as betaal gemerk nie. Druk Geld ontvang langs die faktuur.", "The invoice is saved, but not marked as paid yet. Press Money received next to the invoice.")} (${problem.message})`); return { ...made, unpaid: true }; }
     },
-    onSuccess: async (saved) => { await qc.invalidateQueries(); setForm(blankInvoice()); setClient(blankClient()); if (fixing) setView("invoices"); setFixing(null); setOpen(saved); },
+    onSuccess: async (saved) => { await qc.invalidateQueries(); setForm(blankInvoice()); setClient(blankClient()); if (fixing || saved.unpaid) setView("invoices"); setFixing(null); setPrepaid(null); setOpen(saved.unpaid ? null : saved); },
     onError: () => qc.invalidateQueries({ queryKey: ["customers", id] }),
   });
   const saveClient = useMutation({
@@ -156,24 +164,27 @@ export function CustomersPage() {
     try { setNewCode(await readPayCode(file)); } catch { setCodeError(L("Kies 'n prent (JPG of PNG) van jou skandeerkode. 'n Skermskoot werk ook.", "Choose a picture (JPG or PNG) of your scan code. A screenshot works too.")); }
   };
   const markSent = useMutation({ mutationFn: (row) => base44.entities.Invoice.update(row.id, { status: paidOf(row) > 0 ? "partially_paid" : "sent" }), onSuccess: () => qc.invalidateQueries() });
+  // Puts a payment on an invoice. "recorded" = the money is already in the books, so no second income entry is made.
+  const recordPayment = async (invoice, entry, before) => {
+    const amount = cents(entry.amount) / 100, left = Math.max(0, cents(invoice.total) - cents(before)) / 100;
+    if (!(amount > 0) || amount > left + 0.001) throw new Error(L(`Die bedrag moet tussen R0,01 en ${formatCurrency(left)} wees.`, `The amount must be between R0.01 and ${formatCurrency(left)}.`));
+    const booked = entry.books === "recorded", account_id = entry.account_id || accounts.data?.[0]?.id, fees = cents(entry.fees) / 100;
+    if (!booked && !account_id) throw new Error(L("Voeg eers 'n bankrekening by.", "Add a bank account first."));
+    if (!booked && (fees < 0 || fees >= amount)) throw new Error(L("Die fooi moet minder as die bedrag wees.", "The fee must be less than the amount."));
+    const tx = booked ? null : await base44.entities.Transaction.create({ business_id: id, account_id, direction: "in", date: entry.date, description: `${L("Betaling vir faktuur", "Payment for invoice")} ${invoice.number}`, party: invoice.customer_name || "", category: "Sales", expense_type: "business", status: "received", amount, fees, currency: activeBusiness.currency || "ZAR", note: entry.reference.trim() });
+    let saved;
+    try {
+      saved = await base44.entities.Payment.create({ business_id: id, invoice_id: invoice.id, transaction_id: tx?.id || null, date: entry.date, amount, method: entry.method, reference: entry.reference.trim() });
+      const paid = (cents(before) + cents(amount)) / 100;
+      return await base44.entities.Invoice.update(invoice.id, { amount_paid: paid, status: cents(paid) >= cents(invoice.total) ? "paid" : "partially_paid" });
+    } catch (problem) {
+      if (saved?.id) { try { await base44.entities.Payment.delete(saved.id); } catch { /* keep the first error */ } }
+      if (tx) { try { await base44.entities.Transaction.delete(tx.id); } catch { /* keep the first error */ } }
+      throw problem;
+    }
+  };
   const pay = useMutation({
-    mutationFn: async () => {
-      const amount = cents(payment.amount) / 100, left = leftOf(paying), account_id = payment.account_id || accounts.data?.[0]?.id;
-      if (!(amount > 0) || amount > left + 0.001) throw new Error(L(`Die bedrag moet tussen R0,01 en ${formatCurrency(left)} wees.`, `The amount must be between R0.01 and ${formatCurrency(left)}.`));
-      if (!account_id) throw new Error(L("Voeg eers 'n bankrekening by.", "Add a bank account first."));
-      const before = paidOf(paying);
-      const tx = await base44.entities.Transaction.create({ business_id: id, account_id, direction: "in", date: payment.date, description: `${L("Betaling vir faktuur", "Payment for invoice")} ${paying.number}`, party: paying.customer_name || "", category: "Sales", expense_type: "business", status: "received", amount, fees: 0, currency: activeBusiness.currency || "ZAR", note: payment.reference.trim() });
-      let saved;
-      try {
-        saved = await base44.entities.Payment.create({ business_id: id, invoice_id: paying.id, transaction_id: tx.id, account_id, date: payment.date, amount, method: payment.method, reference: payment.reference.trim() });
-        const paid = (cents(before) + cents(amount)) / 100;
-        await base44.entities.Invoice.update(paying.id, { amount_paid: paid, status: cents(paid) >= cents(paying.total) ? "paid" : "partially_paid" });
-      } catch (problem) {
-        if (saved?.id) { try { await base44.entities.Payment.delete(saved.id); } catch { /* keep the first error */ } }
-        try { await base44.entities.Transaction.delete(tx.id); } catch { /* keep the first error */ }
-        throw problem;
-      }
-    },
+    mutationFn: () => recordPayment(paying, payment, paidOf(paying)),
     onSuccess: async () => { await qc.invalidateQueries(); setPaying(null); setPayment(blankPayment()); },
   });
 
@@ -190,17 +201,18 @@ export function CustomersPage() {
   }) }));
   const invoiceFor = (person) => { setFixing(null); setForm({ ...blankInvoice(), customer_id: person.id }); saveInvoice.reset(); setView("new"); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const startFixing = (row) => {
+    setPrepaid(null);
     const items = row.items?.length ? row.items.map((item) => ({ description: item.description || "", quantity: item.quantity ?? 1, unit_price: String(item.unit_price ?? "") })) : [{ description: row.description || L("Dienste", "Services"), quantity: 1, unit_price: String(Number(row.subtotal) || Number(row.total) || "") }];
     saveInvoice.reset(); change.reset(); setClient(blankClient()); setFixing(row);
     setForm({ customer_id: people.some((person) => person.id === row.customer_id) ? row.customer_id : "", number: row.number || "", issue_date: String(row.issue_date || todayIso()).slice(0, 10), due_date: String(row.due_date || "").slice(0, 10), notes: row.notes || "", items });
     setView("new"); window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const ask = (action, invoice, row) => {
-    const text = { cancel: L(`Kanselleer faktuur ${invoice.number}? Dit bly in jou lys, maar tel nie meer as geld wat iemand jou skuld nie.`, `Cancel invoice ${invoice.number}? It stays in your list, but no longer counts as money owed to you.`), delete: L(`Vee faktuur ${invoice.number} heeltemal uit? Dit kan nie teruggebring word nie. Het die klant dit reeds gekry, kanselleer dit eerder.`, `Delete invoice ${invoice.number} completely? This cannot be undone. If the client already received it, rather cancel it.`), unpay: L(`Haal die betaling van ${formatCurrency(row?.amount)} weg? Die Geld in-inskrywing by Transaksies word ook uitgevee.`, `Remove the payment of ${formatCurrency(row?.amount)}? The Money in entry under Transactions is deleted too.`) }[action];
+    const text = { cancel: L(`Kanselleer faktuur ${invoice.number}? Dit bly in jou lys, maar tel nie meer as geld wat iemand jou skuld nie.`, `Cancel invoice ${invoice.number}? It stays in your list, but no longer counts as money owed to you.`), delete: L(`Vee faktuur ${invoice.number} heeltemal uit? Dit kan nie teruggebring word nie. Het die klant dit reeds gekry, kanselleer dit eerder.`, `Delete invoice ${invoice.number} completely? This cannot be undone. If the client already received it, rather cancel it.`), unpay: row && !row.transaction_id ? L(`Haal die betaling van ${formatCurrency(row.amount)} van hierdie faktuur af? Jou inkomste verander nie.`, `Take the payment of ${formatCurrency(row.amount)} off this invoice? Your income does not change.`) : L(`Haal die betaling van ${formatCurrency(row?.amount)} weg? Die Geld in-inskrywing by Transaksies word ook uitgevee.`, `Remove the payment of ${formatCurrency(row?.amount)}? The Money in entry under Transactions is deleted too.`) }[action];
     if (!text || window.confirm(text)) change.mutate({ action, invoice, payment: row });
   };
   const day = (value) => value ? new Intl.DateTimeFormat(en ? "en-ZA" : "af-ZA", { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${String(value).slice(0, 10)}T00:00:00`)) : "";
-  const go = (next) => { if (fixing) { setFixing(null); setForm(blankInvoice()); } change.reset(); removeClient.reset(); setView(next); setClient(blankClient()); setEditing(null); saveClient.reset(); saveInvoice.reset(); };
+  const go = (next) => { setNotPaidNote(""); setPrepaid(null); if (fixing) { setFixing(null); setForm(blankInvoice()); } change.reset(); removeClient.reset(); setView(next); setClient(blankClient()); setEditing(null); saveClient.reset(); saveInvoice.reset(); };
   const error = clients.error || invoices.error || payments.error;
 
   return <main className="page-wrap clients">
@@ -218,7 +230,9 @@ export function CustomersPage() {
         {form.items.map((item, index) => <div className="line-item" key={index}><label>{L("Beskrywing", "Description")}<input list="price-list" required={index === 0} value={item.description} onChange={(event) => setItem(index, "description", event.target.value)} /></label><label>{L("Hoeveel", "How many")}<input type="number" inputMode="decimal" min="0" step="0.01" value={item.quantity} onChange={(event) => setItem(index, "quantity", event.target.value)} /></label><label>{L("Prys elk (R)", "Price each (R)")}<input type="number" inputMode="decimal" min="0" step="0.01" value={item.unit_price} onChange={(event) => setItem(index, "unit_price", event.target.value)} /></label>{form.items.length > 1 && <button type="button" className="icon-button" onClick={() => setForm((old) => ({ ...old, items: old.items.filter((_, i) => i !== index) }))}>{L("Verwyder", "Remove")}</button>}</div>)}
         <button type="button" className="secondary-button compact" onClick={() => setForm((old) => ({ ...old, items: [...old.items, blankItem()] }))}>+ {L("Nog 'n item", "Another item")}</button>
         {!prices.data?.length ? null : <p className="micro-note">{L("Begin tik by Beskrywing en kies uit jou pryslys.", "Start typing in Description and choose from your price list.")}</p>}
-        <div className="form-grid last"><label>{L("Faktuurdatum", "Invoice date")}<input type="date" required value={form.issue_date} onChange={setF("issue_date")} /></label><label>{L("Betaal voor", "Pay by")}<input type="date" required={!fixing} min={form.issue_date} value={form.due_date} onChange={setF("due_date")} /></label></div>
+        <div className="form-grid last"><label>{L("Faktuurdatum", "Invoice date")}<input type="date" required value={form.issue_date} onChange={setF("issue_date")} /></label>{!prepaid && <label>{L("Betaal voor", "Pay by")}<input type="date" required={!fixing} min={form.issue_date} value={form.due_date} onChange={setF("due_date")} /></label>}</div>
+        {!fixing && <div className={prepaid ? "prepaid open" : "prepaid"}><label className="tick"><input type="checkbox" checked={Boolean(prepaid)} onChange={(event) => { saveInvoice.reset(); setPrepaid(event.target.checked ? { ...blankPayment(), method: "Card", books: "", account_id: accounts.data?.[0]?.id || "" } : null); }} /><span><strong>{L("Klant het reeds betaal", "Client has already paid")}</strong><small>{L("Byvoorbeeld op jou verkoopsblad, met PayPal of 'n kaart.", "For example on your sales page, with PayPal or a card.")}</small></span></label>
+          {prepaid && <div className="form-grid"><label>{L("Datum betaal", "Date paid")}<input type="date" required value={prepaid.date} onChange={(event) => setPrepaid((old) => ({ ...old, date: event.target.value }))} /></label><PayMethod value={prepaid.method} L={L} onChange={(method) => setPrepaid((old) => ({ ...old, method }))} /><InBooks entry={prepaid} set={setPrepaid} amount={total} accounts={accounts.data || []} books={books.data || []} L={L} en={en} /></div>}</div>}
         <details className="more-options" key={fixing?.id || "new"} open={Boolean(fixing) || undefined}><summary>{L("Meer opsies (faktuurnommer, nota)", "More options (invoice number, note)")}</summary><div className="form-grid"><label>{L("Faktuurnommer", "Invoice number")}<input value={form.number} onChange={setF("number")} placeholder={nextNumber(all)} /></label><label>{L("Nota vir die klant", "Note for the client")}<input value={form.notes} onChange={setF("notes")} /></label></div></details>
         {vat > 0 && <p className="micro-note">{L("BTW", "VAT")} {vatRate}%: {formatCurrency(vat)}</p>}<div className="invoice-totals"><span className="grand-total">{L("Totaal", "Total")} <b>{formatCurrency(total)}</b></span></div>
         <div className="form-actions"><button className="primary-button" disabled={saveInvoice.isPending || !(total > 0)}>{saveInvoice.isPending ? L("Stoor…", "Saving…") : fixing ? L("Stoor veranderinge", "Save changes") : L("Stoor en wys faktuur", "Save and show invoice")}</button>{fixing && <button type="button" className="secondary-button" onClick={() => stopFixing()}>{L("Moenie verander nie", "Do not change")}</button>}</div>
@@ -236,6 +250,7 @@ export function CustomersPage() {
         <div className="form-actions"><button className="secondary-button" disabled={saveMine.isPending}>{saveMine.isPending ? L("Stoor…", "Saving…") : L("Stoor", "Save")}</button>{saveMine.isSuccess && <small className="muted">{L("Gestoor", "Saved")}</small>}</div></form>{saveMine.error && <p className="error-note">{saveMine.error.message}</p>}</details></section>}</>}
 
     {view === "invoices" && <section className="panel"><div className="panel-heading"><h2>{L("Fakture", "Invoices")}</h2><select className="compact-select" aria-label={L("Wys", "Show")} value={filter} onChange={(event) => setFilter(event.target.value)}><option value="open">{L("Nog nie betaal nie", "Not paid yet")}</option><option value="all">{L("Alle fakture", "All invoices")}</option></select></div>
+      {notPaidNote && <p className="error-note">{notPaidNote}</p>}
       {owing.length > 0 && <p className="owe-line"><strong>{L("Klante skuld jou", "Clients owe you")} {formatCurrency(owing.reduce((sum, row) => sum + leftOf(row), 0))}</strong></p>}
       {invoices.isLoading || payments.isLoading ? <p>{L("Laai…", "Loading…")}</p> : !shown.length ? <p className="empty-state">{all.length ? L("Alles is betaal.", "Everything is paid.") : L("Nog geen fakture nie.", "No invoices yet.")}</p> : <ul className="tx-list">{shown.map((row) => { const [tone, text] = stateOf(row), left = leftOf(row); return <li key={row.id} className="tx-row invoice"><div><strong>{row.customer_name || L("Klant", "Client")} · {row.number}</strong><small>{day(row.issue_date)}{row.due_date ? ` · ${L("betaal voor", "pay by")} ${day(row.due_date)}` : ""}</small><em className={tone}>{text}</em></div><b>{formatCurrency(left > 0 ? left : row.total)}{left > 0 && left < Number(row.total) && <small>{L("van", "of")} {formatCurrency(row.total)}</small>}</b><span className="row-buttons"><button type="button" className="secondary-button compact" onClick={() => setOpen(row)}>{L("Wys of stuur", "Show or send")}</button>{row.status === "draft" && <button type="button" className="secondary-button compact" disabled={markSent.isPending} onClick={() => markSent.mutate(row)}>{L("Merk as gestuur", "Mark as sent")}</button>}{left > 0 && row.status !== "cancelled" && <button type="button" className="primary-button compact" onClick={() => { pay.reset(); setPayment({ ...blankPayment(), amount: left.toFixed(2), account_id: accounts.data?.[0]?.id || "" }); setPaying(row); }}>{L("Geld ontvang", "Money received")}</button>}{row.status === "cancelled" ? <><button type="button" className="secondary-button compact" disabled={change.isPending} onClick={() => ask("reopen", row)}>{L("Maak weer oop", "Open again")}</button><button type="button" className="icon-button" disabled={change.isPending} onClick={() => ask("delete", row)}>{L("Vee uit", "Delete")}</button></> : <button type="button" className="secondary-button compact" onClick={() => startFixing(row)}>{L("Wysig", "Edit")}</button>}</span></li>; })}</ul>}{(markSent.error || change.error) && <p className="error-note">{(markSent.error || change.error).message}</p>}
       {all.some((row) => row.status === "draft") && <p className="micro-note">{L("'n Konsep tel nog nie as geld wat iemand jou skuld nie. Merk dit as gestuur wanneer die klant dit het.", "A draft does not count as money owed to you yet. Mark it as sent once the client has it.")}</p>}</section>}
@@ -244,8 +259,24 @@ export function CustomersPage() {
       <section className="panel"><h2>{L("My klante", "My clients")}</h2>{!people.length ? <p className="empty-state">{L("Nog geen klante nie.", "No clients yet.")}</p> : <ul className="tx-list">{people.map((row) => { const due = owing.filter((invoice) => invoice.customer_id === row.id).reduce((sum, invoice) => sum + leftOf(invoice), 0); return <li key={row.id} className="tx-row"><div><strong>{row.name}</strong><small>{[row.phone, row.email].filter(Boolean).join(" · ")}</small>{due > 0 && <em className="d30">{L("Skuld jou", "Owes you")} {formatCurrency(due)}</em>}</div><span className="row-buttons"><button type="button" className="primary-button compact" onClick={() => invoiceFor(row)}>{L("Maak faktuur", "Create invoice")}</button><button type="button" className="secondary-button compact" onClick={() => { setEditing(row.id); setClient({ name: row.name || "", phone: row.phone || "", email: row.email || "", notes: row.notes || "" }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{L("Wysig", "Edit")}</button></span></li>; })}</ul>}</section></>}
 
     {open && <InvoiceSheet code={code.data?.image ? code.data : null} onSetup={() => { setOpen(null); setFixing(null); setForm(blankInvoice()); setMineOpen(true); setView("new"); window.setTimeout(() => document.querySelector(".pay-code")?.scrollIntoView({ behavior: "smooth", block: "center" }), 150); }} invoice={open} business={activeBusiness} person={people.find((row) => row.id === open.customer_id)} businessId={id} mine={details.data || {}} paid={paidOf(open)} day={day} L={L} onClose={() => setOpen(null)} />}
-    {paying && <div className="modal-backdrop"><section className="modal-card" role="dialog" aria-modal="true"><h2>{L("Geld ontvang", "Money received")}: {paying.customer_name} · {paying.number}</h2><form className="stack-form" onSubmit={(event) => { event.preventDefault(); pay.mutate(); }}><label>{L("Bedrag (R)", "Amount (R)")}<input required type="number" inputMode="decimal" min="0.01" step="0.01" value={payment.amount} onChange={setP("amount")} /></label><label>{L("Datum ontvang", "Date received")}<input required type="date" value={payment.date} onChange={setP("date")} /></label><label>{L("In watter rekening?", "Into which account?")}<select required value={payment.account_id} onChange={setP("account_id")}>{(accounts.data || []).map((row) => <option key={row.id} value={row.id}>{appText(row.name, en)}</option>)}</select></label><label>{L("Hoe het hulle betaal?", "How did they pay?")}<select value={payment.method} onChange={setP("method")}><option value="EFT">EFT</option><option value="Card">{L("Kaart", "Card")}</option><option value="Cash">{L("Kontant", "Cash")}</option><option value="Other">{L("Ander", "Other")}</option></select></label><p className="micro-note">{L("Die app teken dit vanself as Geld in aan. Moet dit nie weer by Transaksies insit nie.", "The app records this as Money in by itself. Do not add it again under Transactions.")}</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setPaying(null)}>{L("Kanselleer", "Cancel")}</button><button className="primary-button" disabled={pay.isPending || !accounts.data?.length}>{pay.isPending ? L("Stoor…", "Saving…") : L("Stoor betaling", "Save payment")}</button></div>{pay.error && <p className="error-note">{pay.error.message}</p>}</form></section></div>}
+    {paying && <div className="modal-backdrop"><section className="modal-card" role="dialog" aria-modal="true"><h2>{L("Geld ontvang", "Money received")}: {paying.customer_name} · {paying.number}</h2><form className="stack-form" onSubmit={(event) => { event.preventDefault(); pay.mutate(); }}><label>{L("Bedrag (R)", "Amount (R)")}<input required type="number" inputMode="decimal" min="0.01" step="0.01" value={payment.amount} onChange={setP("amount")} /></label><label>{L("Datum ontvang", "Date received")}<input required type="date" value={payment.date} onChange={setP("date")} /></label><PayMethod value={payment.method} L={L} onChange={(method) => setPayment((old) => ({ ...old, method }))} /><InBooks entry={payment} set={setPayment} amount={Number(payment.amount)} accounts={accounts.data || []} books={books.data || []} L={L} en={en} /><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setPaying(null)}>{L("Kanselleer", "Cancel")}</button><button className="primary-button" disabled={pay.isPending || (payment.books === "new" && !accounts.data?.length)}>{pay.isPending ? L("Stoor…", "Saving…") : L("Stoor betaling", "Save payment")}</button></div>{pay.error && <p className="error-note">{pay.error.message}</p>}</form></section></div>}
   </main>;
+}
+
+function PayMethod({ value, onChange, L }) {
+  return <label>{L("Hoe het hulle betaal?", "How did they pay?")}<select value={value} onChange={(event) => onChange(event.target.value)}><option value="EFT">EFT</option><option value="Card">{L("Kaart", "Card")}</option><option value="PayPal">PayPal</option><option value="Cash">{L("Kontant", "Cash")}</option><option value="Other">{L("Ander", "Other")}</option></select></label>;
+}
+// One question that keeps income from being counted twice: is this money already in the books?
+function InBooks({ entry, set, amount, accounts, books, L, en }) {
+  const name = useId();
+  const near = entry.books === "new" && amount > 0 ? books.find((tx) => tx.direction === "in" && cents(tx.amount) === cents(amount) && Math.abs(daysBetween(String(tx.date).slice(0, 10), entry.date || todayIso())) <= 5) : null;
+  const pick = (value) => () => set((old) => ({ ...old, books: value }));
+  return <div className="form-field-wide in-books" role="radiogroup" aria-label={L("Is hierdie geld reeds in die app?", "Is this money already in the app?")}><strong>{L("Is hierdie geld reeds in die app?", "Is this money already in the app?")}</strong>
+    <label className="tick"><input type="radio" name={name} checked={entry.books === "new"} onChange={pick("new")} /><span>{L("Nee, teken dit nou as Geld in aan", "No, record it as Money in now")}</span></label>
+    <label className="tick"><input type="radio" name={name} checked={entry.books === "recorded"} onChange={pick("recorded")} /><span>{L("Ja, of dit kom met my bankstaat in", "Yes, or it will come in with my bank statement")}</span></label>
+    {entry.books === "recorded" && <small>{L("Goed. Die faktuur word as betaal gemerk, en jou inkomste verander nie.", "Good. The invoice is marked as paid and your income does not change.")}</small>}
+    {entry.books === "new" && <><div className="form-grid"><label>{L("In watter rekening?", "Into which account?")}<select required value={entry.account_id} onChange={(event) => set((old) => ({ ...old, account_id: event.target.value }))}>{accounts.map((row) => <option key={row.id} value={row.id}>{appText(row.name, en)}</option>)}</select></label><label>{L("Fooi afgetrek, bv. PayPal (opsioneel)", "Fee taken off, e.g. PayPal (optional)")}<input type="number" inputMode="decimal" min="0" step="0.01" value={entry.fees} onChange={(event) => set((old) => ({ ...old, fees: event.target.value }))} /></label></div>
+      {near ? <p className="check-note">{L(`Pasop: daar is reeds ${formatCurrency(near.amount)} op ${String(near.date).slice(0, 10)} aangeteken (${appText(near.description || near.party, en)}). Is dit dieselfde geld, kies Ja.`, `Careful: ${formatCurrency(near.amount)} is already recorded on ${String(near.date).slice(0, 10)} (${appText(near.description || near.party, en)}). If it is the same money, choose Yes.`)}</p> : <small>{L("Die app teken dit vanself by Transaksies aan. Moet dit nie weer daar insit of met jou bankstaat invoer nie.", "The app records it under Transactions by itself. Do not add it there again or import it with your bank statement.")}</small>}</>}</div>;
 }
 
 // The invoice as the client sees it. Printing or "Save as PDF" prints only this sheet.
@@ -263,7 +294,7 @@ function InvoiceSheet({ code, onSetup, invoice, businessId, business, person, mi
   const items = invoice.items?.length ? invoice.items : [{ description: invoice.description || L("Dienste", "Services"), quantity: 1, unit_price: invoice.total }];
   const left = Math.max(0, cents(invoice.total) - cents(paid)) / 100;
   const phone = String(person?.phone || "").replace(/\D/g, "").replace(/^0(?=\d{9}$)/, "27");
-  const message = [`${L("Hallo", "Hi")} ${invoice.customer_name},`, "", `${L("Hier is jou faktuur van", "Here is your invoice from")} ${business.name}.`, `${L("Faktuur", "Invoice")}: ${invoice.number}`, `${L("Bedrag", "Amount")}: ${formatCurrency(left || invoice.total)}`, invoice.due_date ? `${L("Betaal asseblief voor", "Please pay by")} ${day(invoice.due_date)}` : "", mine.bank ? `\n${mine.bank}` : "", mine.payLink && left > 0 ? `\n${L("Betaal maklik met jou foon", "Pay easily with your phone")}: ${mine.payLink}` : "", "", L("Dankie!", "Thank you!")].filter((line, i, list) => line !== "" || list[i - 1] !== "").join("\n");
+  const message = [`${L("Hallo", "Hi")} ${invoice.customer_name},`, "", `${L("Hier is jou faktuur van", "Here is your invoice from")} ${business.name}.`, `${L("Faktuur", "Invoice")}: ${invoice.number}`, `${L("Bedrag", "Amount")}: ${formatCurrency(left || invoice.total)}`, left <= 0 ? L("Ten volle betaal.", "Paid in full.") : invoice.due_date ? `${L("Betaal asseblief voor", "Please pay by")} ${day(invoice.due_date)}` : "", mine.bank && left > 0 ? `\n${mine.bank}` : "", mine.payLink && left > 0 ? `\n${L("Betaal maklik met jou foon", "Pay easily with your phone")}: ${mine.payLink}` : "", "", L("Dankie!", "Thank you!")].filter((line, i, list) => line !== "" || list[i - 1] !== "").join("\n");
   const say = (key) => setDone(key);
   const copy = async () => {
     try { await navigator.clipboard.writeText(message); say("copied"); }
@@ -274,7 +305,7 @@ function InvoiceSheet({ code, onSetup, invoice, businessId, business, person, mi
   const makeFile = () => new File([invoicePdf({
     title: L("FAKTUUR", "INVOICE"), number: invoice.number, business: business.name, contact: mine.contact,
     toLabel: L("Aan", "To"), to: invoice.customer_name, toContact: person ? [person.phone, person.email].filter(Boolean).join("\n") : "",
-    dateLabel: L("Datum", "Date"), date: day(invoice.issue_date), dueLabel: L("Betaal voor", "Pay by"), due: day(invoice.due_date),
+    dateLabel: L("Datum", "Date"), date: day(invoice.issue_date), dueLabel: L("Betaal voor", "Pay by"), due: left > 0 ? day(invoice.due_date) : "",
     heads: [L("Beskrywing", "Description"), L("Hoeveel", "Quantity"), L("Prys elk", "Price each"), L("Bedrag", "Amount")],
     items: items.map((item) => [item.description, String(Number(item.quantity)), formatCurrency(item.unit_price), formatCurrency(sumOf([item]))]),
     sums: [...(Number(invoice.vat_amount) > 0 ? [[L("BTW", "VAT"), formatCurrency(invoice.vat_amount)]] : []), [L("Totaal", "Total"), formatCurrency(invoice.total)], ...(paid > 0 ? [[L("Reeds betaal", "Already paid"), formatCurrency(paid)]] : []), [left > 0 ? L("Nog te betaal", "Still to pay") : L("Ten volle betaal", "Paid in full"), formatCurrency(left)]],
@@ -314,7 +345,7 @@ function InvoiceSheet({ code, onSetup, invoice, businessId, business, person, mi
         <li><strong>{L("E-pos", "Email")}:</strong> {L("Kies hierbo van watter adres jy wil stuur. Kyk altyd na die Van-adres voor jy stuur.", "Choose above which address you want to send from. Always check the From address before you send.")}</li>
         <li><strong>{L("Die klant", "The client")}:</strong> {L("By Stuur faktuur (PDF) kies jy self die klant. Kyk altyd of die regte naam bo-aan staan.", "With Send invoice (PDF) you choose the client yourself. Always check that the right name is at the top.")}</li></ul></details>
     <div className="invoice-sheet"><header><div><h2>{business.name}</h2>{mine.contact && <p>{mine.contact}</p>}</div><div><strong>{L("FAKTUUR", "INVOICE")}</strong><span>{invoice.number}</span></div></header>
-      <div className="invoice-meta"><div><small>{L("Aan", "To")}</small><strong>{invoice.customer_name}</strong>{person && <span>{[person.phone, person.email].filter(Boolean).join(" · ")}</span>}</div><div><small>{L("Datum", "Date")}</small><strong>{day(invoice.issue_date)}</strong></div>{invoice.due_date && <div><small>{L("Betaal voor", "Pay by")}</small><strong>{day(invoice.due_date)}</strong></div>}</div>
+      <div className="invoice-meta"><div><small>{L("Aan", "To")}</small><strong>{invoice.customer_name}</strong>{person && <span>{[person.phone, person.email].filter(Boolean).join(" · ")}</span>}</div><div><small>{L("Datum", "Date")}</small><strong>{day(invoice.issue_date)}</strong></div>{invoice.due_date && left > 0 && <div><small>{L("Betaal voor", "Pay by")}</small><strong>{day(invoice.due_date)}</strong></div>}</div>
       <table><thead><tr><th>{L("Beskrywing", "Description")}</th><th>{L("Hoeveel", "Quantity")}</th><th>{L("Prys elk", "Price each")}</th><th>{L("Bedrag", "Amount")}</th></tr></thead><tbody>{items.map((item, index) => <tr key={index}><td>{item.description}</td><td>{Number(item.quantity)}</td><td>{formatCurrency(item.unit_price)}</td><td>{formatCurrency(sumOf([item]))}</td></tr>)}</tbody></table>
       <div className="invoice-sum">{Number(invoice.vat_amount) > 0 && <p><span>{L("BTW", "VAT")}</span><b>{formatCurrency(invoice.vat_amount)}</b></p>}<p><span>{L("Totaal", "Total")}</span><b>{formatCurrency(invoice.total)}</b></p>{paid > 0 && <p><span>{L("Reeds betaal", "Already paid")}</span><b>{formatCurrency(paid)}</b></p>}<p className="due"><span>{left > 0 ? L("Nog te betaal", "Still to pay") : L("Ten volle betaal", "Paid in full")}</span><b>{formatCurrency(left)}</b></p></div>
       {(mine.bank || code || mine.payLink) && left > 0 && <div className="invoice-bank"><div><small>{L("Betaal hier", "Pay here")}</small>{mine.bank && <p>{mine.bank}</p>}<p>{L("Verwysing", "Reference")}: {invoice.number}</p>{mine.payLink && <p><small>{L("Op jou foon? Druk hier om te betaal", "On your phone? Tap here to pay")}</small><a href={mine.payLink} target="_blank" rel="noreferrer">{mine.payLink}</a></p>}</div>{code && <div className="scan"><small>{L("Skandeer om te betaal", "Scan to pay")}</small><img src={code.image} alt={L("Skandeer om te betaal", "Scan to pay")} /></div>}</div>}{invoice.notes && <p className="invoice-note">{invoice.notes}</p>}</div>
