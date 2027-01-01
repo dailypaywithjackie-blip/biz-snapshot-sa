@@ -15,6 +15,9 @@ const INCOME = ["Sales", "Services", "Digital Products", "Other"];
 const EXPENSE = ["Stock & Materials", "Rent", "Electricity & Water", "Phone & Internet", "Marketing", "Bank Fees", "Transport", "Equipment", "Subscriptions", "Other"];
 const blank = () => ({ direction: "in", date: new Date().toISOString().slice(0, 10), description: "", party: "", category: "Services", amount: "", fees: "0", expense_type: "business", status: "paid", account_id: "", note: "" });
 
+// A business expense paid from her own (salary) account: counts as an expense, touches no business account balance.
+const OWN_ACCOUNT = "__own__";
+
 export function TransactionsPage() {
   const { activeBusiness } = useBusinesses();
   const { language, t } = useLanguage();
@@ -58,7 +61,7 @@ export function TransactionsPage() {
         }
       }
       const payload = {
-        ...form, business_id: id, account_id: accountId, currency: activeBusiness?.currency || "ZAR",
+        ...form, business_id: id, account_id: accountId === OWN_ACCOUNT ? null : accountId, currency: activeBusiness?.currency || "ZAR",
         amount: Number(form.amount), fees: form.direction === "in" ? Number(form.fees || 0) : 0,
         category: splitOn ? (language === "en" ? "Split transaction" : "Verdeelde transaksie") : form.category,
         expense_type: splitOn ? "business" : form.expense_type,
@@ -108,17 +111,33 @@ export function TransactionsPage() {
       await qc.invalidateQueries({queryKey:["transaction-receipts",id]});setEditingReceipt(null);setReceiptFields({supplier:"",date:"",subtotal:"",vat:"",total:"",items:[]});setReceiptAllocations([{category:"Other",amount:""}]);setReceiptOcrText("");
     } catch(error) { setReceiptListError(error.message); } finally { setReceiptSaveBusy(false); }
   };
+  const remove = useMutation({
+    mutationFn: async (item) => {
+      const [paid, bills] = await Promise.all([
+        base44.entities.Payment.filterAll({ business_id: id }),
+        base44.entities.SupplierBillPayment.filterAll({ business_id: id }),
+      ]);
+      if ([...paid, ...bills].some((row) => row.transaction_id === item.id)) throw new Error(language === "en" ? "This transaction belongs to an invoice payment. Deleting it here would make that invoice wrong, so the app keeps it." : "Hierdie transaksie hoort by 'n faktuurbetaling. As dit hier uitgevee word, klop daardie faktuur nie meer nie, so die app hou dit.");
+      return base44.entities.Transaction.delete(item.id);
+    },
+    onSuccess: async () => { cancelEdit(); await qc.invalidateQueries(); },
+  });
+  const askRemove = (item) => {
+    const what = `${item.description || item.party} · ${formatCurrency(item.amount)}`;
+    if (window.confirm(language === "en" ? `Delete this transaction?\n\n${what}\n\nThis cannot be undone. A receipt attached to it will no longer be linked.` : `Vee hierdie transaksie uit?\n\n${what}\n\nDit kan nie teruggebring word nie. 'n Strokie wat daaraan geheg is, sal nie meer gekoppel wees nie.`)) remove.mutate(item);
+  };
   const startEdit = (item) => {
+    remove.reset();
     const decoded = decodeSplitNote(item.note || "");
     const hasSplits = Boolean(decoded.splits?.length);
     setEditingTransaction(item);
-    setForm({ direction: item.direction || "out", date: item.date || "", description: item.description || "", party: item.party || "", category: item.category || (item.direction === "in" ? "Services" : "Stock & Materials"), amount: String(item.amount ?? ""), fees: String(item.fees ?? 0), expense_type: item.expense_type || "business", status: item.status || "paid", account_id: item.account_id || "", note: hasSplits ? decoded.note || "" : item.note || "" });
+    setForm({ direction: item.direction || "out", date: item.date || "", description: item.description || "", party: item.party || "", category: item.category || (item.direction === "in" ? "Services" : "Stock & Materials"), amount: String(item.amount ?? ""), fees: String(item.fees ?? 0), expense_type: item.expense_type || "business", status: item.status || "paid", account_id: item.account_id || (item.direction === "out" ? OWN_ACCOUNT : ""), note: hasSplits ? decoded.note || "" : item.note || "" });
     setSplitOn(hasSplits);
     setSplits(hasSplits ? decoded.splits : []);
     setReceiptFile(null);
   };
   const cancelEdit = () => { setEditingTransaction(null); setForm(blank()); setSplitOn(false); setSplits([]); setReceiptFile(null); setReceiptOcrText(""); setReceiptFields({supplier:"",date:"",subtotal:"",vat:"",total:"",items:[]}); setReceiptAllocations([{category:"Other",amount:""}]); setOcrProgress(null); setOcrError(""); };
-  const direction = (value) => { setForm((current) => ({ ...current, direction: value, category: value === "in" ? "Services" : "Stock & Materials", expense_type: "business", fees: value === "in" ? current.fees : "0" })); setSplitOn(false); setSplits([]); };
+  const direction = (value) => { setForm((current) => ({ ...current, direction: value, account_id: current.account_id === OWN_ACCOUNT ? "" : current.account_id, category: value === "in" ? "Services" : "Stock & Materials", expense_type: "business", fees: value === "in" ? current.fees : "0" })); setSplitOn(false); setSplits([]); };
   const toggleSplit = () => { if (!splitOn) setSplits([{ category: form.category, classification: form.expense_type, amount: form.amount }, { category: "", classification: "business", amount: "" }]); else setSplits([]); setSplitOn((value) => !value); };
   const updatePart = (index, key, value) => setSplits((items) => items.map((item, i) => i === index ? { ...item, [key]: value } : item));
 
@@ -141,7 +160,10 @@ export function TransactionsPage() {
               </button>
             </div>
           </div>
-          <label>{t("transactions.account")}<select required value={accountId} onChange={(event) => update("account_id", event.target.value)}>{(accounts.data || []).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+          <label>{t("transactions.account")}<select required value={accountId} onChange={(event) => update("account_id", event.target.value)}>{(accounts.data || []).map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}{form.direction === "out" && <option value={OWN_ACCOUNT}>{language === "en" ? "My own account (e.g. salary account)" : "My eie rekening (bv. salarisrekening)"}</option>}</select></label>
+          {form.direction === "out" && <p className={accountId === OWN_ACCOUNT ? "salary-note form-field-wide" : "form-field-wide micro-note own-hint"}>{accountId === OWN_ACCOUNT
+            ? (language === "en" ? "Good. This counts as a business expense, but your business account balance does not change. Record only what you paid for the business." : "Reg so. Dit tel as besigheidsuitgawe, maar jou besigheidsrekening se balans verander nie. Teken net aan wat jy vir die besigheid betaal het.")
+            : (language === "en" ? "Did you pay for something for the business from your salary account? Choose \u201cMy own account\u201d." : "Het jy iets vir die besigheid uit jou salarisrekening betaal? Kies \u201cMy eie rekening\u201d.")}</p>}
           <label>{t("transactions.date")}<input type="date" required value={form.date} onChange={(event) => update("date", event.target.value)} /></label>
           <label>{t("transactions.description")}<input required value={form.description} onChange={(event) => update("description", event.target.value)} /></label>
           <label>{form.direction === "in" ? t("transactions.customer") : t("transactions.supplier")}<input value={form.party} onChange={(event) => update("party", event.target.value)} /></label>
@@ -195,8 +217,9 @@ export function TransactionsPage() {
             <div className="split-total-row"><span>{language === "en" ? "Allocated" : "Verdeel"}: {formatCurrency(splitTotal)}</span><strong className={balanced ? "positive" : "negative"}>{balanced ? t("transactions.balanced") : t("transactions.needsAllocate", { amount: formatCurrency(Number(form.amount || 0) - splitTotal) })}</strong></div>
             <p className="micro-note">{t("transactions.notDuplicated")}</p>
           </div>}
-          <div className="form-actions"><button className="primary-button" disabled={save.isPending || !accountId || (splitOn && !balanced)}>{save.isPending ? t("transactions.saving") : editingTransaction ? (language === "en" ? "Update transaction" : "Werk transaksie by") : t("transactions.save")}</button>{editingTransaction && <button type="button" className="secondary-button" onClick={cancelEdit}>{language === "en" ? "Cancel" : "Kanselleer"}</button>}</div>
+          <div className="form-actions"><button className="primary-button" disabled={save.isPending || !accountId || (splitOn && !balanced)}>{save.isPending ? t("transactions.saving") : editingTransaction ? (language === "en" ? "Update transaction" : "Werk transaksie by") : t("transactions.save")}</button>{editingTransaction && <button type="button" className="icon-button" disabled={remove.isPending} onClick={() => askRemove(editingTransaction)}>{remove.isPending ? (language === "en" ? "Deleting…" : "Vee uit…") : (language === "en" ? "Delete transaction" : "Vee transaksie uit")}</button>}{editingTransaction && <button type="button" className="secondary-button" onClick={cancelEdit}>{language === "en" ? "Cancel" : "Kanselleer"}</button>}</div>
         </form>
+        {remove.error && <p className="error-note">{remove.error.message}</p>}
         {!accounts.isLoading && !accounts.data?.length && <p className="error-note">{t("transactions.firstAccount")}</p>}
         {save.error && <p className="error-note">{save.error.message}</p>}
       </section>

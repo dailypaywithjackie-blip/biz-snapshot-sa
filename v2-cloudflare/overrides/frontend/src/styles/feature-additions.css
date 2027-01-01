@@ -122,3 +122,6 @@
 .sars-ready dl{display:flex;flex-wrap:wrap;gap:8px 28px;margin:10px 0}.sars-ready dt{font-size:12px}.sars-ready dd{margin:2px 0 0;font-size:19px;font-weight:850;font-variant-numeric:tabular-nums}
 .sars-ready .text-button{text-decoration:underline;font-size:inherit;padding:0}
 .tax-reminder .sars-ready{margin:14px 0 0;padding:14px}.tax-reminder .sars-ready h2{font-size:16px;margin:0 0 4px}
+.own-hint{margin:0;font-size:12px}
+.tax-help{margin:12px 0 0;padding:12px 15px;border:1px solid var(--line);border-radius:12px;background:#f7fbf8;font-size:13px;line-height:1.5}
+.tax-help summary{cursor:pointer;font-weight:800;color:var(--green);min-height:24px}.tax-help ul{margin:8px 0 0;padding-left:20px}.tax-help li{margin:5px 0}
