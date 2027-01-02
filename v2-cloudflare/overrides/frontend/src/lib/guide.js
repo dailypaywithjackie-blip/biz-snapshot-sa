@@ -128,6 +128,26 @@ export const GUIDE = [
         ["Kies die maand.", "Choose the month."],
         ["Hier is jou wins vir daardie maand.", "Here is your profit for that month."]] }],
       tip: ["Gebruik jy 'n boekhouer? Druk **Vir my boekhouer** en laai alles in een lêer af.", "Do you use a bookkeeper? Press **For my bookkeeper** and download everything in one file."] },
+    { id: "begroting", to: "/begroting", title: ["Maak 'n begroting vir jou besigheid", "Make a budget for your business"],
+      intro: ["Gaan na **Begroting**. Jy tik net wat jy beplan. Wat regtig gebeur het, haal die app self uit jou transaksies.", "Go to **Budget**. You type only what you plan. What really happened, the app takes from your transactions."],
+      parts: [
+        { img: "bud1", steps: [
+          ["Druk **My besigheid**.", "Press **My business**."],
+          ["Kies die maand.", "Choose the month."],
+          ["Druk **Stel vir my 'n begroting voor**. Dit gebruik jou vorige maande.", "Press **Suggest a budget for me**. It uses your previous months."]] },
+        { img: "bud2", steps: [
+          ["Verander wat jy wil onder **Begroot**. Voorbeeld: 2000", "Change what you like under **Budget**. Example: 2000"],
+          ["Hier sien jy wat nog oor is, of wat te veel was.", "Here you see what is left, or what was too much."]] }],
+      after: ["Tevrede? Druk onder aan die bladsy **Gebruik hierdie begroting vir die res van die jaar**. Die app stoor self terwyl jy tik.", "Happy with it? At the bottom, press **Use this budget for the rest of the year**. The app saves by itself while you type."],
+      tip: ["Druk **Jaar tot nou** om al jou maande saam te sien.", "Press **Year so far** to see all your months together."] },
+    { id: "huisbegroting", to: "/begroting", hash: "huis", title: ["Maak 'n begroting vir jou huis", "Make a budget for your household"],
+      intro: ["Jou huis se geld staan apart en tel nie by jou besigheid se wins of belasting nie.", "Your household money is kept apart and does not count in your business profit or tax."],
+      parts: [{ img: "bud3", steps: [
+        ["Gaan na **Begroting** en druk **My huis**.", "Go to **Budget** and press **My household**."],
+        ["Tik wat jy beplan. Voorbeeld: 4000 vir kos", "Type what you plan. Example: 4000 for food"],
+        ["Tik wat jy regtig betaal het. Voorbeeld: 3200", "Type what you really paid. Example: 3200"],
+        ["Weer kos gekoop? Druk **Tel nog by** en tik net die nuwe bedrag.", "Bought food again? Press **Add more** and type only the new amount."]] }],
+      tip: ["Bo-aan sien jy **Geld wat oorbly**. Gee elke rand 'n doel, ook vir spaar.", "At the top you see **Money left over**. Give every rand a purpose, savings too."] },
     { id: "belasting", to: "/sars", title: ["Sien jou belasting", "See your tax"],
       intro: ["Gaan na **SARS-beplanning**. Die app gebruik die syfers wat jy klaar ingesit het.", "Go to **SARS planning**. The app uses the figures you have already put in."],
       parts: [

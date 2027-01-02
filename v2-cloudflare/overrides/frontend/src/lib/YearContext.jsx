@@ -9,7 +9,7 @@ import { taxYearOf, taxYearRange, todayIso } from "@/lib/tax";
 // One financial year for the whole app (1 March to the end of February), named after the year it ends in.
 // It starts on the current year every time the app opens, so nobody is left in an old year by accident.
 const YearContext = createContext(null);
-const YEAR_PAGES = ["/", "/transaksies", "/verslae", "/sars", "/tiende"];
+const YEAR_PAGES = ["/", "/transaksies", "/verslae", "/begroting", "/sars", "/tiende"];
 
 export function YearProvider({ children }) {
   const { activeBusiness } = useBusinesses();
