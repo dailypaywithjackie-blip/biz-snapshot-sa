@@ -10,7 +10,7 @@ import { appText, categoryName, EXPENSE, INCOME } from "@/lib/words";
 import { makeXlsx, saveFile } from "@/lib/xlsx";
 
 const BATCH = "sheet_import_";
-const nameOf = (entry) => entry.group || entry.description;
+const nameOf = (entry) => entry.group || entry.about || entry.description;
 const keyOf = (entry) => `${entry.direction}|${nameOf(entry).toLowerCase()}`;
 
 // A few at a time: quick enough for a long list, and gentle on the server.
@@ -240,6 +240,7 @@ function SheetCard({ sheet, found, missing, on, single, toggle, change, L, date,
     {on && open && <div className="sheet-columns">
       {pick(L("Waar is die datum?", "Where is the date?"), "date", Boolean(sheet.month && sheet.year))}
       {pick(L("Waar staan waarvoor dit was?", "Where does it say what it was for?"), "description", true)}
+      {pick(L("Nog 'n kolom met besonderhede?", "Another column with details?"), "extra", true)}
       {pick(L("Waar is die kategorie?", "Where is the category?"), "category", true)}
       <fieldset className={need && missing.includes("mode") ? "need" : ""}><legend>{L("Hoe weet ons of dit geld in of geld uit is?", "How do we know whether it is money in or money out?")}</legend>{ways.map(([value, label]) => <label className="tick" key={value}><input type="radio" name={`mode-${sheet.key}`} checked={mode === value} onChange={() => setMode(value)} /><span>{label}</span></label>)}</fieldset>
       {mode === "two" ? <>{pick(L("Waar is geld in?", "Where is money in?"), "in")}{pick(L("Waar is geld uit?", "Where is money out?"), "out")}</> : pick(L("Waar is die bedrag?", "Where is the amount?"), "amount")}

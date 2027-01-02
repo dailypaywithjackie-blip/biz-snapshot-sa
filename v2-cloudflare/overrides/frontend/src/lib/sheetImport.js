@@ -107,12 +107,13 @@ export function guessSheet(source, fileName = "") {
     const share = (test) => values.filter(test).length / n;
     return { c, title: header >= 0 ? String(rows[header][c] ?? "") : "", count: values.length, dates: share((value) => Boolean(readDate(value, {})?.date || monthOf(value))), numbers: share(isNumber), samples: values.slice(0, 3), distinct: new Set(values).size };
   });
-  const map = { date: -1, description: -1, category: -1, type: -1, amount: -1, in: -1, out: -1, fee: -1 };
+  const map = { date: -1, description: -1, category: -1, type: -1, amount: -1, in: -1, out: -1, fee: -1, extra: -1 };
   for (const column of columns) {
     let role = roleOfHeader(column.title);
     if (["amount", "in", "out", "fee"].includes(role) && column.count && column.numbers < 0.5) role = "";
     if (role === "date" && column.count && column.dates < 0.3 && column.numbers < 0.5) role = "";
     if (role && role !== "ignore" && map[role] < 0) map[role] = column.c;
+    else if (role === "description" && map.extra < 0 && column.count && column.numbers < 0.5) map.extra = column.c;
     // "Price, quantity, total": the total is what was paid.
     else if (role === "amount" && rank(column.title) < rank(columns[map.amount].title)) map.amount = column.c;
   }
@@ -124,6 +125,10 @@ export function guessSheet(source, fileName = "") {
   if (map.type < 0 && sided(map.category)) { map.type = map.category; map.category = -1; }
   else if (map.type >= 0 && !sided(map.type)) { if (map.category < 0) map.category = map.type; map.type = -1; }
   if (map.description < 0) map.description = map.category;
+
+  // "Client" and "What for" next to each other: the client is the name, the other says what it was.
+  const person = (c) => c >= 0 && /\b(client|clients|customer|klant|klante|klient|kliente|name|naam|supplier|verskaffer|payee|from|van)\b/.test(norm(columns[c].title));
+  if (map.extra >= 0 && person(map.extra) && !person(map.description)) [map.description, map.extra] = [map.extra, map.description];
 
   // One side only ("Inkomste" next to a date) is a list of that side.
   let mode = map.in >= 0 && map.out >= 0 ? "two" : "";
@@ -214,7 +219,7 @@ export function readEntries(sheet, { rates = {}, today = "9999-12-31", names = {
     if (when?.needYear) needYear = true;
     if (when?.date) carried = when.date;
     if (totalRow(row)) return;
-    const category = String(cell(row, map.category)).trim(), description = String(cell(row, map.description)).trim() || category;
+    const category = String(cell(row, map.category)).trim(), about = String(cell(row, map.extra)).trim(), description = [String(cell(row, map.description)).trim(), about].filter(Boolean).join(" · ") || category;
     if (!found.length) { if (unread && when && description) skipped.push({ line, why: "amount", text: description }); return; }
     if (!description && !filled(cell(row, map.date))) return;
     // Many people write the date once and leave it blank for the next lines of that day.
@@ -227,7 +232,7 @@ export function readEntries(sheet, { rates = {}, today = "9999-12-31", names = {
       const currency = money[`${r},${c}`] || "";
       if (currency) currencies.add(currency);
       const rate = currency ? Number(rates[currency]) || 0 : 1, fee = direction === "in" && value > 0 ? Math.round(Math.abs(amountOf(cell(row, map.fee))) * rate * 100) / 100 : 0;
-      entries.push({ line, fee, date: date > today && monthOf(cell(row, map.date)) && date.slice(0, 7) === today.slice(0, 7) ? today : date, description: description || names[direction], group: category, direction, signed: value, currency, amount: Math.round(Math.abs(value) * rate * 100) / 100 });
+      entries.push({ line, fee, date: date > today && monthOf(cell(row, map.date)) && date.slice(0, 7) === today.slice(0, 7) ? today : date, description: description || names[direction], group: category, about, direction, signed: value, currency, amount: Math.round(Math.abs(value) * rate * 100) / 100 });
     }
   });
   // In a list of one kind, a minus between ordinary amounts is money going the other way, such as a refund.
