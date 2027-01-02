@@ -187,7 +187,7 @@ const GUESS = [
   ["out", "Equipment", /\b(equipment|toerusting|laptop|computer|rekenaar|printer|drukker|camera|kamera|tools?|gereedskap|furniture|meubels)\b/],
   ["out", "Stock & Materials", /\b(stock|voorraad|materials?|materiaal|supplies|inventory|products?|produkte?|packaging|verpakking|ingredients|bestanddele)\b/],
   ["in", "salary", /\b(salary|salaris|wages?|loon|payroll)\b/], ["in", "personal", /\b(personal|persoonlik|loan|lening|gift|geskenk|own money|eie geld|transfer|oorplasing)\b/],
-  ["in", "Digital Products", /\b(digital\w*|digitale?|course|kursus|ebook|e book|template|affiliates?|commission|kommissie|stan store|beacons|systeme( io)?|download)\b/],
+  ["in", "Digital Products", /\b(digital\w*|digitale?|course|kursus|ebooks?|e books?|e ?boek\w*|templates?|printables?|planners?|affiliates?|commission|kommissie|stan store|beacons|systeme( io)?|download)\b/],
   ["in", "Services", /\b(services?|dienste?|treatments?|behandeling\w*|nails?|naels?|lash\w*|wimper\w*|hair|hare|coaching|consult\w*|konsult\w*|session|sessie)\b/],
   ["in", "Sales", /\b(sales?|verkope?|verkoop|products?|produkte?|orders?|bestelling\w*)\b/],
 ];
