@@ -7,6 +7,7 @@ import { CategoryInput } from "@/components/CategoryInput";
 import { accountType, appText, EXPENSE, INCOME } from "@/lib/words";
 import { formatCurrency } from "@/lib/format";
 import { checkDuplicates, parseAmount, parseDate, willImport, withFingerprints } from "@/lib/bankImport";
+import { SheetImport } from "@/components/SheetImport";
 import { applyKind, incomeKinds, kindOf, looksLikeSalary } from "@/lib/incomeKind";
 
 function splitCsv(text, delimiter) {
@@ -31,6 +32,7 @@ export function BankImportPage() {
   const [accountId, setAccountId] = useState("");
   const selectedAccount = accountId || accounts.data?.[0]?.id || "";
   const [rows, setRows] = useState([]);
+  const [view, setView] = useState(() => (window.location.hash === "#spreadsheet" ? "sheet" : "bank"));
   const [fileName, setFileName] = useState("");
   const [message, setMessage] = useState("");
   const loadExisting = () => base44.entities.Transaction.filterAll({ business_id: businessId });
@@ -93,10 +95,12 @@ export function BankImportPage() {
     if (unreadable) setMessage((old) => `${old} ${en ? `${unreadable} lines had no readable date and were left out.` : `${unreadable} reëls het nie 'n leesbare datum gehad nie en is uitgelaat.`}`);
   }
 
-  if (!activeBusiness) return <main className="page-wrap"><h1>{en ? "Import bank statement" : "Bankstaat invoer"}</h1><p>{en ? "Create a business first." : "Skep eers 'n besigheid."}</p></main>;
+  if (!activeBusiness) return <main className="page-wrap"><h1>{en ? "Import" : "Invoer"}</h1><p>{en ? "Create a business first." : "Skep eers 'n besigheid."}</p></main>;
 
   return <main className="page-wrap">
-    <header className="page-heading"><div><p className="eyebrow">{en ? "BANK STATEMENT" : "BANKSTAAT"}</p><h1>{en ? "Import bank statement" : "Bankstaat invoer"}</h1><p className="muted">{en ? "Upload a CSV, review the transactions and prevent duplicate imports." : "Laai 'n CSV op. Kontroleer die transaksies en voorkom duplikaat-invoer."}</p></div></header>
+    <header className="page-heading"><div><p className="eyebrow">{en ? "IMPORT" : "INVOER"}</p><h1>{view === "sheet" ? (en ? "Bring in my spreadsheet" : "Bring my spreadsheet in") : (en ? "Import bank statement" : "Bankstaat invoer")}</h1><p className="muted">{view === "sheet" ? (en ? "Have you been keeping your figures in Excel or Google Sheets? Bring them along, so you do not have to type everything again." : "Hou jy jou syfers al in Excel of Google Sheets? Bring dit net saam, dan hoef jy niks oor te tik nie.") : (en ? "Upload a CSV, review the transactions and prevent duplicate imports." : "Laai 'n CSV op. Kontroleer die transaksies en voorkom duplikaat-invoer.")}</p></div></header>
+    <div className="tax-tabs" role="tablist"><button type="button" role="tab" aria-selected={view === "bank"} className={view === "bank" ? "active" : ""} onClick={() => setView("bank")}>{en ? "Bank statement" : "Bankstaat"}</button><button type="button" role="tab" aria-selected={view === "sheet"} className={view === "sheet" ? "active" : ""} onClick={() => setView("sheet")}>My spreadsheet</button></div>
+    {view === "sheet" ? <SheetImport key={businessId} business={activeBusiness} en={en} /> : <>
     <section className="panel">
       <label>{en ? "Bank account" : "Bankrekening"}<select required value={selectedAccount} onChange={(event) => setAccountId(event.target.value)}>{(accounts.data || []).map((account) => <option key={account.id} value={account.id}>{appText(account.name, en)} · {account.bank_name || accountType(account.type, en)}</option>)}</select></label>
       {!accounts.isLoading && !accounts.data?.length && <p className="error-note">{en ? "Add a bank account before importing a statement." : "Voeg eers 'n bankrekening by voor jy 'n bankstaat invoer."}</p>}
@@ -133,5 +137,6 @@ export function BankImportPage() {
       </button>
       {save.error && <p className="error-note">{save.error.message}</p>}
     </section>}
+    </>}
   </main>;
 }
