@@ -8,7 +8,7 @@ import { useLanguage } from "@/lib/LanguageContext";
 import { YearBar, YearProvider } from "@/lib/YearContext";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { TaxReminder } from "@/components/TaxReminder";
-import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, Tags, FileUp, ChartNoAxesCombined, Calculator, HandHeart, Settings, LogOut, Languages, Menu, X } from "lucide-react";
+import { LayoutDashboard, ArrowLeftRight, Landmark, Users, Truck, Tags, FileUp, ChartNoAxesCombined, Calculator, HandHeart, CircleHelp, Settings, LogOut, Languages, Menu, X } from "lucide-react";
 import "@/styles/feature-additions.css";
 
 const navigation = [
@@ -23,6 +23,7 @@ const navigation = [
   ["/sars", "nav.sars", Calculator],
   ["/tiende", "nav.giving", HandHeart],
   ["/instellings", "nav.settings", Settings],
+  ["/hoe-werk-dit", "nav.guide", CircleHelp],
 ];
 
 const mobilePrimary = new Set(["/", "/transaksies", "/rekeninge", "/klante", "/verslae"]);

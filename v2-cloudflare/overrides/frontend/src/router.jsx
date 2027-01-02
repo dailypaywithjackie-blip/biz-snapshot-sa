@@ -15,6 +15,7 @@ import { ReportsPage } from "@/pages/ReportsPage";
 import { SarsPage } from "@/pages/SarsPage";
 import { TithePage } from "@/pages/TithePage";
 import { PricingPage } from "@/pages/PricingPage";
+import { GuidePage } from "@/pages/GuidePage";
 import { SettingsPage } from "@/pages/SettingsPage";
 
 function RootLayout() { return <Outlet />; }
@@ -47,6 +48,7 @@ const children = [
   createRoute({ getParentRoute: () => protectedRoute, path: "verslae", component: ReportsPage }),
   createRoute({ getParentRoute: () => protectedRoute, path: "sars", component: SarsPage }),
   createRoute({ getParentRoute: () => protectedRoute, path: "tiende", component: TithePage }),
+  createRoute({ getParentRoute: () => protectedRoute, path: "hoe-werk-dit", component: GuidePage }),
   createRoute({ getParentRoute: () => protectedRoute, path: "instellings", component: SettingsPage }),
 ];
 const routeTree = rootRoute.addChildren([loginRoute, protectedRoute.addChildren(children)]);
