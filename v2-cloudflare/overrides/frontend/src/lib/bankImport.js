@@ -43,22 +43,44 @@ export function withFingerprints(rows) {
   });
 }
 
+// Where an entry came from. The bank often shows a payment a day or more after the person wrote it down,
+// so entries from different places are compared over a few days. Two lines of one source must be on the same day.
+const sourceOf = (tx) => (!tx.import_key ? "hand" : /^Spreadsheet · /.test(tx.note || "") ? "sheet" : "bank");
+const COMMON = new Set("payment betaling from van vir for the die and with transfer oorplasing eft bank fnb absa nedbank capitec standard credit debit krediet debiet ref faktuur invoice online internet card kaart purchase aankoop deposit".split(" "));
+const wordsOf = (value) => new Set(String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 2 && !COMMON.has(word)));
+
 // "duplicate": already imported into this account, so it is blocked.
 // "possible": looks like something already recorded by hand, under another description or in another account. She decides.
-export function checkDuplicates(rows, existing, accountId) {
+export function checkDuplicates(rows, existing, accountId, source = "bank") {
   const own = existing.filter((tx) => tx.account_id);
   const here = new Set(own.filter((tx) => tx.account_id === accountId && tx.import_key).map((tx) => tx.import_key));
   const elsewhere = new Map(own.filter((tx) => tx.account_id !== accountId && tx.import_key).map((tx) => [tx.import_key, tx]));
   const incoming = new Set(rows.map((row) => row.fingerprint));
-  const free = own.filter((tx) => tx.account_id === accountId && !incoming.has(tx.import_key));
-  const used = new Set();
-  return rows.map((row) => {
+  const valueOf = (item) => `${item.direction}|${Math.round(Number(item.amount) * 100)}`;
+  const free = new Map();
+  for (const tx of own) if (tx.account_id === accountId && !incoming.has(tx.import_key)) {
+    const key = valueOf(tx), from = sourceOf(tx);
+    if (!free.has(key)) free.set(key, []);
+    free.get(key).push({ tx, day: Date.parse(String(tx.date).slice(0, 10)), reach: from === source ? 0 : from === "hand" ? 3 : 5, words: wordsOf(`${tx.description} ${tx.party}`) });
+  }
+  // Every saved entry can answer for one new line only. The same name comes first, then the nearest day,
+  // so ten sales of the same price pair up one by one and an eleventh stays new.
+  const pairs = [];
+  rows.forEach((row, index) => {
+    if (here.has(row.fingerprint) || elsewhere.has(row.fingerprint)) return;
+    const day = Date.parse(row.date), words = wordsOf(row.description);
+    for (const item of free.get(valueOf(row)) || []) {
+      const gap = Math.abs(day - item.day) / DAY;
+      if (gap <= item.reach) pairs.push({ index, item, gap, name: [...words].some((word) => item.words.has(word)) ? 0 : 1 });
+    }
+  });
+  pairs.sort((a, b) => a.name - b.name || a.gap - b.gap || a.index - b.index);
+  const matched = new Map(), used = new Set();
+  for (const { index, item } of pairs) if (!matched.has(index) && !used.has(item)) { matched.set(index, item.tx); used.add(item); }
+  return rows.map((row, index) => {
     if (here.has(row.fingerprint)) return { ...row, status: "duplicate" };
     if (elsewhere.has(row.fingerprint)) return { ...row, status: "possible", match: elsewhere.get(row.fingerprint) };
-    const gap = (tx) => Math.abs(Date.parse(row.date) - Date.parse(String(tx.date).slice(0, 10))) / DAY;
-    const match = free.filter((tx) => !used.has(tx.id) && tx.direction === row.direction && Math.round(Number(tx.amount) * 100) === Math.round(row.amount * 100) && gap(tx) <= (tx.import_key ? 0 : 3)).sort((a, b) => gap(a) - gap(b))[0];
-    if (match) { used.add(match.id); return { ...row, status: "possible", match }; }
-    return { ...row, status: "new" };
+    return matched.has(index) ? { ...row, status: "possible", match: matched.get(index) } : { ...row, status: "new" };
   });
 }
 export const willImport = (row) => row.status !== "duplicate" && (row.selected ?? row.status === "new");

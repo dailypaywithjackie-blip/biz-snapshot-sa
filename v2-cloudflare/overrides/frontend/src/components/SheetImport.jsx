@@ -82,7 +82,7 @@ export function SheetImport({ business, en }) {
   const rows = useMemo(() => {
     const picked = new Map(groups.map((group) => [group.key, choices[group.key] || group.guess]));
     const list = withFingerprints(entries.filter((entry) => picked.get(keyOf(entry)) !== "skip").map((entry) => ({ ...entry, ...applyChoice(entry.direction, picked.get(keyOf(entry)), nameOf(entry)) })));
-    return checkDuplicates(list, existing.data || [], account).map((row) => {
+    return checkDuplicates(list, existing.data || [], account, "sheet").map((row) => {
       const future = row.date > today;
       return { ...row, future, selected: ticks[row.fingerprint] ?? (future ? false : undefined) };
     });
@@ -98,7 +98,7 @@ export function SheetImport({ business, en }) {
       let target = account;
       if (!target) target = (await base44.entities.Account.create({ business_id: id, name: L("Hoofrekening", "Main account"), type: "bank", opening_balance: 0 })).id;
       // Look once more at what is saved right now, in case something was added in another tab or on another device.
-      const list = checkDuplicates(rows, await loadExisting(), target).filter(willImport).map((row) => ({ ...row, id: crypto.randomUUID() }));
+      const list = checkDuplicates(rows, await loadExisting(), target, "sheet").filter(willImport).map((row) => ({ ...row, id: crypto.randomUUID() }));
       if (!list.length) return 0;
       // The list of numbers is saved first, so the import can always be taken out again, even if the internet drops halfway.
       const batch = { file: fileName, at: new Date().toISOString(), ids: list.map((row) => row.id) };
